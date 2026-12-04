@@ -6,6 +6,10 @@ uses
 file
 	AGENTS.md,
 	Manager.h,
+	Config.h,
+	Config.cpp,
+	Roadmap.h,
+	Roadmap.cpp,
 	Task.h,
 	Task.cpp,
 	Store.h,

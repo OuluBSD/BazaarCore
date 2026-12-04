@@ -7,7 +7,13 @@ void Project::Jsonize(JsonIO& jio) {
 	   ("description", description)
 	   ("status", status)
 	   ("slug", slug)
+	   ("org", org)
 	   ;
+}
+
+void RoadmapVersion::Jsonize(JsonIO& jio) {
+	jio("project", project)("major", major)("minor_group", minor_group)
+	   ("minor", minor)("tasks", tasks)("completed", completed);
 }
 
 void Phase::Jsonize(JsonIO& jio) {

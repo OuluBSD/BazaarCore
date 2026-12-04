@@ -6,7 +6,20 @@ struct Project : Moveable<Project> {
 	String description;
 	String status;              // open, active, archived (free-form)
 	String slug;                // filesystem-safe slug; also directory name
+	String org;                 // organization, or "personal"
 
+	void Jsonize(JsonIO& jio);
+};
+
+struct RoadmapVersion : Moveable<RoadmapVersion> {
+	String project;
+	String major;
+	String minor_group;
+	String minor;
+	Vector<int> tasks;          // task sequence numbers in checklist
+	Vector<int> completed;      // completed task sequence numbers
+
+	String Key() const { return major + "." + minor_group + "." + minor; }
 	void Jsonize(JsonIO& jio);
 };
 

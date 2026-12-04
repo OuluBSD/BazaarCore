@@ -1,13 +1,7 @@
 #ifndef _Manager_Store_h_
 #define _Manager_Store_h_
 
-// Store manages the ./mgr/ directory tree in the current working directory.
-// Layout (project-scoped):
-//   ./mgr/projects/<project-slug>/project.json
-//   ./mgr/projects/<project-slug>/phases/NNN-slug.json
-//   ./mgr/projects/<project-slug>/tasks/NNN-slug.json
-// NNN is a zero-padded sequence number, independent per project.
-// Old flat layouts (./mgr/tasks, ./mgr/phases) are ignored — start fresh.
+// Stores projects under <root>/<organization>/<repository>.
 
 class ManagerStore {
 public:
@@ -15,7 +9,7 @@ public:
 
 	String RootDir() const     { return root_dir; }
 	void SetRootDir(const String& dir);
-	String ProjectsDir() const { return AppendFileName(root_dir, "projects"); }
+	String ProjectsDir() const { return root_dir; }
 
 	// Loads all projects (each project subtree fully). Returns false if a
 	// file is malformed (offending path is reported via Cerr).

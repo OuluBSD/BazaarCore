@@ -10,7 +10,7 @@ void ShowHelp() {
 	       << "hierarchy: project -> phase -> task (all required)\n"
 	       << "\n"
 	       << "usage:\n"
-	       << "  Manager add    project <title> [field value ...]\n"
+	       << "  Manager add    project <org/repo> [field value ...]\n"
 	       << "  Manager add    phase   <project> <title> [field value ...]\n"
 	       << "  Manager add    task    <project> <phase> <title> [field value ...]\n"
 	       << "\n"
@@ -35,7 +35,26 @@ void ShowHelp() {
 	       << "                 then task seq order), same format as print task.\n"
 	       << "                 exits 2 when the queue is empty.\n"
 	       << "\n"
-	       << "  Manager git    {commit,pull,push} [extra git args]\n"
+	       << "configuration:\n"
+	       << "  Manager config get root          show the current data root\n"
+	       << "  Manager config set root <path>   set the data root\n"
+	       << "  Default root: ~/SeppoPakonen/Plans\n"
+	       << "  Configuration: ~/.config/manager/config.json\n"
+	       << "\n"
+	       << "roadmap:\n"
+	       << "  Manager roadmap add    <org/repo> <version>\n"
+	       << "  Manager roadmap list   <org/repo>\n"
+	       << "  Manager roadmap show   <org/repo> <version>\n"
+	       << "  Manager roadmap link   <org/repo> <version> <task-seq>\n"
+	       << "  Manager roadmap unlink <org/repo> <version> <task-seq>\n"
+	       << "  Version has numeric major.minor-group.minor components, e.g. 1.2.3.\n"
+	       << "  Linked tasks form a checklist; status 'done' displays [x].\n"
+	       << "\n"
+	       << "examples:\n"
+	       << "  Manager config set root ~/SeppoPakonen/Plans\n"
+	       << "  Manager roadmap add OuluBSD/BazaarCore 1.0.0\n"
+	       << "  Manager roadmap link OuluBSD/BazaarCore 1.0.0 1\n"
+	       << "  Manager roadmap show OuluBSD/BazaarCore 1.0.0\n"
 	       << "\n"
 	       << "options:\n"
 	       << "  -h, --help             show this help\n"
@@ -46,7 +65,7 @@ void ShowHelp() {
 	       << "task fields:    title, description, details, instructions, result,\n"
 	       << "                status, link-next-task, phase\n"
 	       << "\n"
-	       << "data lives under ./mgr/projects/<project-slug>/...\n";
+	       << "data lives under <configured-root>/<org>/<repo>/...\n";
 }
 
 } // namespace
@@ -91,8 +110,15 @@ CONSOLE_APP_MAIN {
 
 	String verb = argv[0];
 	argv.Remove(0);
+	if(verb == "config") {
+		SetExitCode(CmdConfig(argv));
+		return;
+	}
 
 	ManagerStore store;
+	String root;
+	if(!ManagerLoadRoot(root)) { SetExitCode(1); return; }
+	store.SetRootDir(root);
 	if(!store.LoadAll()) {
 		Cerr() << "Manager: failed to load store from " << store.RootDir() << "\n";
 		SetExitCode(1);
@@ -101,7 +127,10 @@ CONSOLE_APP_MAIN {
 
 	int rc = 0;
 
-	if(verb == "add" || verb == "remove" || verb == "list" || verb == "set" || verb == "print") {
+	if(verb == "roadmap") {
+		rc = CmdRoadmap(store, argv);
+	}
+	else if(verb == "add" || verb == "remove" || verb == "list" || verb == "set" || verb == "print") {
 		if(argv.IsEmpty()) {
 			Cerr() << "Manager: " << verb << " requires {project,phase,task}\n";
 			ShowHelp();
@@ -163,6 +192,9 @@ CONSOLE_APP_MAIN {
 		}
 	}
 	else if(verb == "git") {
+		Cerr() << "Manager: git commands are unavailable with configurable roots; use git directly in the Plans repository\n";
+		SetExitCode(1);
+		return;
 		if(argv.IsEmpty()) {
 			Cerr() << "Manager: git requires {commit,pull,push}\n";
 			ShowHelp();

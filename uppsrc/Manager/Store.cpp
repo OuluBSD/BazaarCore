@@ -55,16 +55,17 @@ bool ManagerStore::LoadAll() {
 	if(!DirectoryExists(ProjectsDir()))
 		return true;  // empty store is valid
 
-	FindFile ff(AppendFileName(ProjectsDir(), "*"));
-	while(ff) {
-		if(ff.IsDirectory()) {
-			String slug = ff.GetName();
-			if(slug != "." && slug != "..") {
-				if(!LoadProject(slug))
-					return false;
+	FindFile org(AppendFileName(ProjectsDir(), "*"));
+	while(org) {
+		if(org.IsDirectory() && org.GetName() != "." && org.GetName() != "..") {
+			FindFile repo(AppendFileName(org.GetPath(), "*"));
+			while(repo) {
+				if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json")))
+					if(!LoadProject(org.GetName() + "/" + repo.GetName())) return false;
+				repo.Next();
 			}
 		}
-		ff.Next();
+		org.Next();
 	}
 
 	Sort(phases, [](const Phase& a, const Phase& b) {
@@ -94,6 +95,8 @@ bool ManagerStore::LoadProject(const String& slug) {
 		}
 		// reassert directory-derived slug (path is source of truth)
 		p.slug = slug;
+		int slash = slug.Find('/');
+		p.org = slash >= 0 ? slug.Left(slash) : String();
 	}
 	else {
 		Cerr() << "Manager: missing " << proj_path << "\n";

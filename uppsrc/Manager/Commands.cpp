@@ -58,7 +58,19 @@ int CmdAddProject(ManagerStore& store, const Vector<String>& args) {
 
 	Project p;
 	p.title = args[0];
-	p.slug = ManagerSlugify(p.title);
+	p.slug = p.title;
+	Vector<String> parts = Split(p.slug, '/');
+	if(parts.GetCount() != 2 || parts[0].IsEmpty() || parts[1].IsEmpty() || parts[0] == "." || parts[0] == ".." || parts[1] == "." || parts[1] == "..") {
+		Cerr() << "Manager: project must be <org>/<repo>\n";
+		return 1;
+	}
+	for(int i = 0; i < p.slug.GetCount(); i++) {
+		int c = p.slug[i];
+		if(!IsAlNum(c) && c != '-' && c != '_' && c != '.' && c != '/') {
+			Cerr() << "Manager: invalid project identifier\n"; return 1;
+		}
+	}
+	p.org = parts[0];
 	p.status = "open";
 
 	if(store.FindProject(p.slug)) {
@@ -69,7 +81,7 @@ int CmdAddProject(ManagerStore& store, const Vector<String>& args) {
 	for(int i = 1; i + 1 < args.GetCount(); i += 2) {
 		String field = args[i];
 		String value = args[i + 1];
-		if(field == "title")            { p.title = value; p.slug = ManagerSlugify(value); }
+		if(field == "title")            { p.title = value; }
 		else if(field == "description") p.description = value;
 		else if(field == "status")      p.status = value;
 		else {

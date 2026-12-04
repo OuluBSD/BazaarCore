@@ -6,7 +6,9 @@
 NAMESPACE_UPP
 
 #include "Task.h"
+#include "Config.h"
 #include "Store.h"
+#include "Roadmap.h"
 #include "Commands.h"
 #include "GitCommands.h"
 
