@@ -1,3 +1,30 @@
 # Manager package
 
-Manager is a U++ console application. Read README.md for CLI and storage conventions. Keep project identity as case-preserving `organization/project`, validate path components, and preserve JSON data. Project plans live under the configured root; `personal` is the group for personal projects. Roadmap checklist completion follows the linked task status. Build with `uppbuilder Manager` from BazaarCore. Do not implicitly migrate or delete legacy data.
+Manager is a U++ console application for project plans. Read `README.md` for command examples and the root `AGENTS.md` for BazaarCore rules. The Plans repository has additional instructions for planning work.
+
+## Build and configuration
+
+Build from the BazaarCore checkout with UppBuilder:
+
+```sh
+uppbuilder Manager
+install -m 755 bin/Manager ~/bin/mgr
+```
+
+The install step updates the user's `mgr` executable; use the build output directly if installation is not needed. Run `mgr --help` for the CLI. The default data root is `~/SeppoPakonen/Plans`, configurable with `mgr config get root` and `mgr config set root <path>`. Settings are stored in `~/.config/manager/config.json`. Check the root before changing data; changing it affects the user's Manager configuration.
+
+When planning work for another repository, include the intended Plans checkout among the agent's repository or workspace roots when the environment supports it. If adding a root is unavailable, report the limitation and use the checkout through available access.
+
+## Data model and planning
+
+Project identity is a case-preserving `<organization>/<project>` pair, with `personal` for personal projects. Keep path components validated and preserve existing JSON data. Projects live at `<root>/<organization>/<project>/`; their project record, phases, tasks and roadmap versions have separate JSON files. Tasks belong to phases, and phase and task sequence numbers are scoped to each project.
+
+Before planning, inspect existing project context, phases, tasks and roadmap. Record shared context at project level, organize work into meaningful phases, and give tasks actionable instructions and expected outcomes. Preserve instructions, results and status when updating existing records. Record the outcome and relevant verification in the task result when work is completed.
+
+Consider version planning alongside phases and tasks. A roadmap version has numeric `major.minor-group.minor` components and can link existing task sequence numbers. Its checklist displays a task as complete when its status is `done`; `[?]` denotes a missing linked task. Roadmap links provide bookkeeping without release or dependency automation. Avoid inventing version commitments when assignments are uncertain.
+
+## Implementation and existing data
+
+`main.cpp` contains the global `CONSOLE_APP_MAIN` and dispatches CLI commands. `Config` handles configuration, `Task` defines JSON records, `Store` handles project persistence, `Commands` implements project/phase/task commands, and `Roadmap` handles version checklists. Keep CLI help and documentation in sync with changes and maintain safe path validation.
+
+Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. Manager's built-in Git commands are disabled; use Git directly in the appropriate repository.
