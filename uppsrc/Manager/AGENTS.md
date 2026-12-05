@@ -29,4 +29,16 @@ Consider version planning alongside phases and tasks. A roadmap version has nume
 
 Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. Manager's built-in Git commands are disabled; use Git directly in the appropriate repository.
 
-Project memory records contain named reusable text in the project's `memory/` directory. Use `mgr memory add`, `set`, `get`, `list`, and `delete` to manage them. Inspect relevant existing records before planning and preserve useful context. `Memory.cpp` implements the commands and stores records as JSON.
+## Project memory
+
+Project memory stores named reusable text, such as architecture decisions and conventions, in JSON records under the project's `memory/` directory. Inspect existing names and relevant records before planning, and preserve useful context when updating records.
+
+```sh
+mgr memory list OuluBSD/BazaarCore
+mgr memory get OuluBSD/BazaarCore "Build notes"
+mgr memory add OuluBSD/BazaarCore "Build notes" "Shared project context"
+mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
+mgr memory delete OuluBSD/BazaarCore "Build notes"
+```
+
+Substitute the actual project identifier, record name and text. Names are case-sensitive; quote names and text containing spaces. `add` requires a new name, `set` replaces an existing record's text, `get` prints the stored text exactly, and `delete` removes the record. Delete only when the task calls for removal. `Memory.cpp` implements these commands; keep their help and documentation in sync with behavior changes.
