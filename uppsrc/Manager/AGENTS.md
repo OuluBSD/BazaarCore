@@ -28,3 +28,5 @@ Consider version planning alongside phases and tasks. A roadmap version has nume
 `main.cpp` contains the global `CONSOLE_APP_MAIN` and dispatches CLI commands. `Config` handles configuration, `Task` defines JSON records, `Store` handles project persistence, `Commands` implements project/phase/task commands, and `Roadmap` handles version checklists. Keep CLI help and documentation in sync with changes and maintain safe path validation.
 
 Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. Manager's built-in Git commands are disabled; use Git directly in the appropriate repository.
+
+Project memory records contain named reusable text in the project's `memory/` directory. Use `mgr memory add`, `set`, `get`, `list`, and `delete` to manage them. Inspect relevant existing records before planning and preserve useful context. `Memory.cpp` implements the commands and stores records as JSON.

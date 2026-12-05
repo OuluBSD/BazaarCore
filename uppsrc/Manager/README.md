@@ -15,3 +15,15 @@ mgr set task OuluBSD/BazaarCore 1 1 status done
 Versions have numeric major, minor-group and minor components. `roadmap list`, `show`, `link`, and `unlink` manage the checklist; its check marks reflect task status. Projects, phases, tasks and roadmap versions have separate JSON files. Existing `./mgr/projects` data and Markdown plans are not migrated automatically. Use Git directly in the Plans repository; the old Manager git commands are disabled.
 
 Build with `uppbuilder Manager` in BazaarCore.
+
+## Project memory
+
+Named text records store reusable project context in `<root>/<org>/<project>/memory/` as JSON. Names are case-sensitive and may contain spaces; quote names and text in the shell. `add` requires a new name, `set` replaces an existing record, and `get` prints the stored text exactly.
+
+```sh
+mgr memory add OuluBSD/BazaarCore "Build notes" "Shared project context"
+mgr memory list OuluBSD/BazaarCore
+mgr memory get OuluBSD/BazaarCore "Build notes"
+mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
+mgr memory delete OuluBSD/BazaarCore "Build notes"
+```

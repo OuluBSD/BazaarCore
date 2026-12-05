@@ -8,6 +8,8 @@ file
 	Manager.h,
 	Config.h,
 	Config.cpp,
+	Memory.h,
+	Memory.cpp,
 	Roadmap.h,
 	Roadmap.cpp,
 	Task.h,

@@ -56,6 +56,14 @@ void ShowHelp() {
 	       << "  Manager roadmap link OuluBSD/BazaarCore 1.0.0 1\n"
 	       << "  Manager roadmap show OuluBSD/BazaarCore 1.0.0\n"
 	       << "\n"
+	       << "project memory:\n"
+	       << "  Manager memory add    <org/repo> <name> <text>\n"
+	       << "  Manager memory set    <org/repo> <name> <text>\n"
+	       << "  Manager memory get    <org/repo> <name>\n"
+	       << "  Manager memory delete <org/repo> <name>\n"
+	       << "  Manager memory list   <org/repo>\n"
+	       << "  Add creates a record; set replaces the text of an existing record.\n"
+	       << "\n"
 	       << "options:\n"
 	       << "  -h, --help             show this help\n"
 	       << "  -v, --verbose          verbose output\n"
@@ -127,7 +135,10 @@ CONSOLE_APP_MAIN {
 
 	int rc = 0;
 
-	if(verb == "roadmap") {
+	if(verb == "memory") {
+		rc = CmdMemory(store, argv);
+	}
+	else if(verb == "roadmap") {
 		rc = CmdRoadmap(store, argv);
 	}
 	else if(verb == "add" || verb == "remove" || verb == "list" || verb == "set" || verb == "print") {
