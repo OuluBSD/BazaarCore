@@ -27,3 +27,18 @@ mgr memory get OuluBSD/BazaarCore "Build notes"
 mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
 mgr memory delete OuluBSD/BazaarCore "Build notes"
 ```
+
+## Thread handoff
+
+`mgr tutorial` explains project memory, phases, tasks, roadmap and thread handoffs. Threads are project-scoped named records in `threads/`; use one for each agent or work stream to keep a continuing handoff.
+
+```sh
+mgr thread add OuluBSD/BazaarCore planner
+mgr thread set OuluBSD/BazaarCore planner next-moves "Review open tasks"
+mgr thread get OuluBSD/BazaarCore planner next-moves
+mgr thread show OuluBSD/BazaarCore planner
+mgr thread list OuluBSD/BazaarCore
+mgr thread delete OuluBSD/BazaarCore planner
+```
+
+Fields are `context-files`, `next-moves`, `done`, `task-tree`, `blockers`, `decisions`, `verification`, `questions` and `references`. Each is free text; `set` replaces one field and `get` prints it exactly. Names are case-sensitive. Thread records do not claim tasks or update their status automatically. Keep handoffs current and refer to task IDs and shared project memory where useful. Concurrent writers to the same thread can overwrite each other's changes.

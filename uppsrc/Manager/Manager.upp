@@ -10,6 +10,8 @@ file
 	Config.cpp,
 	Memory.h,
 	Memory.cpp,
+	Thread.h,
+	Thread.cpp,
 	Roadmap.h,
 	Roadmap.cpp,
 	Task.h,

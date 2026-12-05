@@ -1,0 +1,108 @@
+#include "Manager.h"
+
+NAMESPACE_UPP
+
+namespace {
+struct ThreadRecord {
+ String name, context_files, next_moves, done, task_tree, blockers, decisions, verification, questions, references;
+ void Jsonize(JsonIO& j) {
+  j("name", name)("context_files", context_files)("next_moves", next_moves)
+   ("done", done)("task_tree", task_tree)("blockers", blockers)("decisions", decisions)
+   ("verification", verification)("questions", questions)("references", references);
+ }
+ String* Field(const String& key) {
+  if(key == "context-files") return &context_files;
+  if(key == "next-moves") return &next_moves;
+  if(key == "done") return &done;
+  if(key == "task-tree") return &task_tree;
+  if(key == "blockers") return &blockers;
+  if(key == "decisions") return &decisions;
+  if(key == "verification") return &verification;
+  if(key == "questions") return &questions;
+  if(key == "references") return &references;
+  return nullptr;
+ }
+};
+String ThreadFileName(const String& name) {
+ static const char hex[] = "0123456789abcdef";
+ String out;
+ for(int i = 0; i < name.GetCount(); i++) { byte c = (byte)name[i]; out.Cat(hex[c >> 4]); out.Cat(hex[c & 15]); }
+ return out + ".json";
+}
+}
+
+int CmdThread(ManagerStore& store, const Vector<String>& args) {
+ if(args.GetCount() < 2) { Cerr() << "usage: Manager thread {add|list|show|get|set|delete} <org/repo> [name] [field] [text]\n"; return 1; }
+ String action = args[0], project = store.ResolveProjectSlug(args[1]);
+ if(project.IsEmpty()) { Cerr() << "Manager: project not found: " << args[1] << "\n"; return 1; }
+ String dir = AppendFileName(AppendFileName(store.RootDir(), project), "threads");
+ if(action == "list" && args.GetCount() == 2) {
+  Vector<String> names;
+  FindFile ff(AppendFileName(dir, "*.json"));
+  while(ff) {
+   if(ff.IsFile()) { ThreadRecord r; if(!LoadFromJson(r, LoadFile(ff.GetPath()))) { Cerr() << "Manager: invalid thread: " << ff.GetPath() << "\n"; return 1; } names.Add(r.name); }
+   ff.Next();
+  }
+  Sort(names); for(const String& n : names) Cout() << n << "\n"; return 0;
+ }
+ int expected = action == "set" ? 5 : action == "get" ? 4 : 3;
+ if((action != "add" && action != "show" && action != "get" && action != "set" && action != "delete") || args.GetCount() != expected || args[2].IsEmpty()) { Cerr() << "Manager: invalid thread command; see Manager --help\n"; return 1; }
+ String path = AppendFileName(dir, ThreadFileName(args[2]));
+ bool exists = FileExists(path);
+ if(action == "add") {
+  if(exists) { Cerr() << "Manager: thread already exists\n"; return 1; }
+  ThreadRecord r; r.name = args[2];
+  if(!RealizeDirectory(dir) || !StoreAsJsonFile(r, path, true)) { Cerr() << "Manager: cannot write " << path << "\n"; return 1; }
+  return 0;
+ }
+ if(!exists) { Cerr() << "Manager: thread not found: " << args[2] << "\n"; return 1; }
+ if(action == "delete") { if(!FileDelete(path)) { Cerr() << "Manager: cannot delete " << path << "\n"; return 1; } return 0; }
+ ThreadRecord r;
+ if(!LoadFromJson(r, LoadFile(path)) || r.name != args[2]) { Cerr() << "Manager: invalid thread: " << path << "\n"; return 1; }
+ if(action == "show") {
+  Cout() << "thread: " << r.name << "\n";
+  const char* fields[] = {"context-files", "next-moves", "done", "task-tree", "blockers", "decisions", "verification", "questions", "references"};
+  for(const char* field : fields) Cout() << "\n" << field << ":\n" << *r.Field(field) << "\n";
+  return 0;
+ }
+ String* field = r.Field(args[3]);
+ if(!field) { Cerr() << "Manager: unknown thread field: " << args[3] << "\n"; return 1; }
+ if(action == "get") { Cout() << *field; return 0; }
+ *field = args[4];
+ if(!StoreAsJsonFile(r, path, true)) { Cerr() << "Manager: cannot write " << path << "\n"; return 1; }
+ return 0;
+}
+
+void ShowTutorial() {
+ Cout() << "Manager tutorial\n\n"
+  << "Check the data root with: Manager config get root\n"
+  << "Projects use org/repo identifiers; personal repos use personal/repo.\n"
+  << "  Manager add project personal/Example\n"
+  << "Shared context belongs in the project description or named memory:\n"
+  << "  Manager memory add personal/Example 'Conventions' 'Shared context'\n"
+  << "  Manager memory list personal/Example\n"
+  << "Use memory get to read it and refer to its name in task instructions.\n\n"
+  << "Organize work into phases and tasks, with instructions and results:\n"
+  << "  Manager add phase personal/Example 'Foundation'\n"
+  << "  Manager add task personal/Example 1 'First task' instructions 'See memory: Conventions'\n"
+  << "  Manager set task personal/Example 1 1 result 'Completed; checks passed'\n"
+  << "  Manager set task personal/Example 1 1 status done\n"
+  << "Inspect with list, print and next task. Roadmap versions link tasks:\n"
+  << "  Manager roadmap add personal/Example 1.0.0\n"
+  << "  Manager roadmap link personal/Example 1.0.0 1\n"
+  << "  Manager roadmap show personal/Example 1.0.0\n\n"
+  << "Threads hold a continuing handoff for a named agent or work stream:\n"
+  << "  Manager thread add personal/Example planner\n"
+  << "  Manager thread set personal/Example planner context-files 'src/main.cpp'\n"
+  << "  Manager thread set personal/Example planner next-moves 'Review the next task'\n"
+  << "  Manager thread show personal/Example planner\n"
+  << "  Manager thread get personal/Example planner next-moves\n"
+  << "  Manager thread list personal/Example\n"
+  << "  Manager thread delete personal/Example planner\n"
+  << "Fields: context-files, next-moves, done, task-tree, blockers, decisions,\n"
+  << "        verification, questions, references. Each is free text.\n"
+  << "Set replaces one field; save handoff updates as work progresses. Include\n"
+  << "task IDs and references to shared project memory where useful. Threads do\n"
+  << "not automatically claim tasks or synchronize with task status.\n";
+}
+END_UPP_NAMESPACE

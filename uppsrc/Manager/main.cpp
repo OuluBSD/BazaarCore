@@ -64,6 +64,15 @@ void ShowHelp() {
 	       << "  Manager memory list   <org/repo>\n"
 	       << "  Add creates a record; set replaces the text of an existing record.\n"
 	       << "\n"
+	       << "thread handoff:\n"
+	       << "  Manager thread add|show|delete <org/repo> <name>\n"
+	       << "  Manager thread list <org/repo>\n"
+	       << "  Manager thread get <org/repo> <name> <field>\n"
+	       << "  Manager thread set <org/repo> <name> <field> <text>\n"
+	       << "  Fields: context-files, next-moves, done, task-tree, blockers,\n"
+	       << "          decisions, verification, questions, references.\n"
+	       << "  Manager tutorial explains the workflow.\n"
+	       << "\n"
 	       << "options:\n"
 	       << "  -h, --help             show this help\n"
 	       << "  -v, --verbose          verbose output\n"
@@ -118,6 +127,11 @@ CONSOLE_APP_MAIN {
 
 	String verb = argv[0];
 	argv.Remove(0);
+	if(verb == "tutorial") {
+		if(!argv.IsEmpty()) { Cerr() << "usage: Manager tutorial\n"; SetExitCode(1); return; }
+		ShowTutorial();
+		return;
+	}
 	if(verb == "config") {
 		SetExitCode(CmdConfig(argv));
 		return;
@@ -135,7 +149,10 @@ CONSOLE_APP_MAIN {
 
 	int rc = 0;
 
-	if(verb == "memory") {
+	if(verb == "thread") {
+		rc = CmdThread(store, argv);
+	}
+	else if(verb == "memory") {
 		rc = CmdMemory(store, argv);
 	}
 	else if(verb == "roadmap") {
