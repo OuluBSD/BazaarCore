@@ -64,6 +64,19 @@ void ShowHelp() {
 	       << "  Manager memory list   <org/repo>\n"
 	       << "  Add creates a record; set replaces the text of an existing record.\n"
 	       << "\n"
+	       << "issues:\n"
+	       << "  Manager issue add    <org/repo> <title> [description]\n"
+	       << "  Manager issue list   <org/repo> [<status>]\n"
+	       << "  Manager issue show   <org/repo> <id>\n"
+	       << "  Manager issue set    <org/repo> <id> {title|description|status|references} <value>\n"
+	       << "  Manager issue link   <org/repo> <id> task <task-seq>\n"
+	       << "  Manager issue link   <org/repo> <id> commit <sha>\n"
+	       << "  Manager issue unlink <org/repo> <id> task <task-seq>\n"
+	       << "  Manager issue unlink <org/repo> <id> commit <sha>\n"
+	       << "  Manager issue delete <org/repo> <id>\n"
+	       << "  Issues are project-scoped and numbered; link tasks and commits to\n"
+	       << "  keep task and commit context with the issue.\n"
+	       << "\n"
 	       << "thread handoff:\n"
 	       << "  Manager thread add|show|delete <org/repo> <name>\n"
 	       << "  Manager thread list <org/repo>\n"
@@ -149,7 +162,10 @@ CONSOLE_APP_MAIN {
 
 	int rc = 0;
 
-	if(verb == "thread") {
+	if(verb == "issue") {
+		rc = CmdIssue(store, argv);
+	}
+	else if(verb == "thread") {
 		rc = CmdThread(store, argv);
 	}
 	else if(verb == "memory") {

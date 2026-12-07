@@ -43,6 +43,10 @@ mgr memory delete OuluBSD/BazaarCore "Build notes"
 
 Substitute the actual project identifier, record name and text. Names are case-sensitive; quote names and text containing spaces. `add` requires a new name, `set` replaces an existing record's text, `get` prints the stored text exactly, and `delete` removes the record. Delete only when the task calls for removal. `Memory.cpp` implements these commands; keep their help and documentation in sync with behavior changes.
 
+## Issues
+
+Issues record project problems and work items separately from planned tasks. Create them with `mgr issue add`, inspect with `list` and `show`, update with `set`, and link relevant task sequence numbers and commit SHAs with `link`/`unlink`. Use the `references` field for memory names, files or other context. Closing an issue is a status change (`resolved`, `closed`); it does not update linked tasks. Keep issue numbers stable in references since they are the identity. `Issues.cpp` implements the commands.
+
 ## Thread handoffs
 
 Run `mgr tutorial` for the planning and handoff workflow. Use named project threads to record ongoing agent context: `mgr thread add <project> <name>`, `list`, `show`, `get`, `set` and `delete` are documented in `mgr --help` and README. Update the relevant fields as work progresses and read the handoff before resuming. Record context files, next moves, completed work, task tree, blockers, decisions, verification, questions and references to shared memory as appropriate. `set` replaces one field. Threads do not claim tasks; update task status separately. Avoid simultaneous writers to the same thread.

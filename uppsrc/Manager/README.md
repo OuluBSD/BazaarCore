@@ -28,6 +28,25 @@ mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
 mgr memory delete OuluBSD/BazaarCore "Build notes"
 ```
 
+## Issues
+
+Issues are project-scoped, numbered work items in `<root>/<org>/<project>/issues/`. Each has a title, description, free-form status (default `open`) and references. Link project tasks and commit SHAs to keep related work together; links are bookkeeping and do not change task status.
+
+```sh
+mgr issue add OuluBSD/BazaarCore "Crash on start" "Happens after update"
+mgr issue list OuluBSD/BazaarCore
+mgr issue list OuluBSD/BazaarCore open
+mgr issue link OuluBSD/BazaarCore 1 task 1
+mgr issue link OuluBSD/BazaarCore 1 commit abc1234
+mgr issue unlink OuluBSD/BazaarCore 1 commit abc1234
+mgr issue set OuluBSD/BazaarCore 1 status resolved
+mgr issue set OuluBSD/BazaarCore 1 references "See memory: Conventions"
+mgr issue show OuluBSD/BazaarCore 1
+mgr issue delete OuluBSD/BazaarCore 1
+```
+
+Commit links accept 4-40 hexadecimal characters, so short and full SHAs both work. Use `mgr --help` for the exact grammar.
+
 ## Thread handoff
 
 `mgr tutorial` explains project memory, phases, tasks, roadmap and thread handoffs. Threads are project-scoped named records in `threads/`; use one for each agent or work stream to keep a continuing handoff.
