@@ -38,7 +38,7 @@ void ShowHelp() {
 	       << "configuration:\n"
 	       << "  Manager config get root          show the current data root\n"
 	       << "  Manager config set root <path>   set the data root\n"
-	       << "  Default root: ~/SeppoPakonen/Plans\n"
+	       << "  Default root: ~/Plans\n"
 	       << "  Configuration: ~/.config/manager/config.json\n"
 	       << "\n"
 	       << "roadmap:\n"

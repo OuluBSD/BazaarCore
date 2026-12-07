@@ -11,7 +11,7 @@ uppbuilder Manager
 install -m 755 bin/Manager ~/bin/mgr
 ```
 
-The install step updates the user's `mgr` executable; use the build output directly if installation is not needed. Run `mgr --help` for the CLI. The default data root is `~/SeppoPakonen/Plans`, configurable with `mgr config get root` and `mgr config set root <path>`. Settings are stored in `~/.config/manager/config.json`. Check the root before changing data; changing it affects the user's Manager configuration.
+The install step updates the user's `mgr` executable; use the build output directly if installation is not needed. Run `mgr --help` for the CLI. The default data root is `~/Plans`, configurable with `mgr config get root` and `mgr config set root <path>`. Settings are stored in `~/.config/manager/config.json`. Check the root before changing data; changing it affects the user's Manager configuration.
 
 When planning work for another repository, include the intended Plans checkout among the agent's repository or workspace roots when the environment supports it. If adding a root is unavailable, report the limitation and use the checkout through available access.
 

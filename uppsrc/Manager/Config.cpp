@@ -18,7 +18,7 @@ static String ExpandRoot(String path) {
 }
 
 bool ManagerLoadRoot(String& root) {
-    root = AppendFileName(AppendFileName(GetHomeDirectory(), "SeppoPakonen"), "Plans");
+    root = AppendFileName(GetHomeDirectory(), "Plans");
     String path = ManagerConfigPath();
     if(!FileExists(path)) return true;
     ManagerConfig cfg;

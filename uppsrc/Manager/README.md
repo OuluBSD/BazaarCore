@@ -1,6 +1,6 @@
 # Manager
 
-Manager stores project plans as JSON under `<root>/<organization>/<project>/`. Use `personal` for personal projects. The default root is `~/SeppoPakonen/Plans`; `mgr config set root <path>` changes it in `~/.config/manager/config.json`, and `mgr config get root` displays it.
+Manager stores project plans as JSON under `<root>/<organization>/<project>/`. Use `personal` for personal projects. The default root is `~/Plans`; `mgr config set root <path>` changes it in `~/.config/manager/config.json`, and `mgr config get root` displays it.
 
 ```
 mgr add project OuluBSD/BazaarCore
