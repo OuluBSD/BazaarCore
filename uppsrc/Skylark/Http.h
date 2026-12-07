@@ -181,6 +181,7 @@ public:
 	Http&  UxRun(const String& js_code);
 	
 	String GetResponse() const                        { return response; }
+	int    GetResponseCode() const                     { return code; }
 	
 	void   Finalize();
 

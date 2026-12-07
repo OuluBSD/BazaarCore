@@ -376,6 +376,7 @@ void Http::WaitHandler(int (*progress)(int, Http&, int), TcpSocket *socket)
 
 void Http::Dispatch(TcpSocket& socket)
 {
+	int64 start_time = msecs();
 	const Vector<DispatchNode>& DispatchMap = sDispatchMap();
 	if(hdr.Read(socket)) {
 		rsocket = &socket;
@@ -509,6 +510,10 @@ void Http::Dispatch(TcpSocket& socket)
 			app.InternalError(*this, e);
 		}
 		Finalize();
+		try {
+			app.RequestComplete(*this, int(msecs() - start_time));
+		}
+		catch(...) {}
 	}
 }
 

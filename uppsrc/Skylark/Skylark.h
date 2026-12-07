@@ -108,6 +108,7 @@ public:
 	virtual void Unauthorized(Http& http, const AuthExc& e);
 	virtual void BadRequest(Http& http, const BadRequestExc& e);
 	virtual void TemplateError(Http& http, const TemplateExc& e);
+	virtual void RequestComplete(Http& http, int duration_ms) {}
 
 	virtual void WorkThread();
 	
