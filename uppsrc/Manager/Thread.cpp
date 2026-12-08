@@ -109,6 +109,10 @@ void ShowTutorial() {
   << "        verification, questions, references. Each is free text.\n"
   << "Set replaces one field; save handoff updates as work progresses. Include\n"
   << "task IDs and references to shared project memory where useful. Threads do\n"
-  << "not automatically claim tasks or synchronize with task status.\n";
+  << "not automatically claim tasks or synchronize with task status.\n\n"
+  << "Commit plan data with: Manager git commit. It stages all changes in the\n"
+  << "configured root and generates the commit message from the diff; git pull\n"
+  << "and git push also run there. Committing includes every project in the\n"
+  << "root, including updates made by other agents.\n";
 }
 END_UPP_NAMESPACE

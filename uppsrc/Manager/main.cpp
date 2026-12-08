@@ -64,6 +64,11 @@ void ShowHelp() {
 	       << "  Manager memory list   <org/repo>\n"
 	       << "  Add creates a record; set replaces the text of an existing record.\n"
 	       << "\n"
+	       << "git:\n"
+	       << "  Manager git {commit,pull,push} [extra git args]\n"
+	       << "  Commands operate on the configured root. commit stages all changes\n"
+	       << "  there and generates the message from the diff.\n"
+	       << "\n"
 	       << "issues:\n"
 	       << "  Manager issue add    <org/repo> <title> [description]\n"
 	       << "  Manager issue list   <org/repo> [<status>]\n"
@@ -236,9 +241,6 @@ CONSOLE_APP_MAIN {
 		}
 	}
 	else if(verb == "git") {
-		Cerr() << "Manager: git commands are unavailable with configurable roots; use git directly in the Plans repository\n";
-		SetExitCode(1);
-		return;
 		if(argv.IsEmpty()) {
 			Cerr() << "Manager: git requires {commit,pull,push}\n";
 			ShowHelp();

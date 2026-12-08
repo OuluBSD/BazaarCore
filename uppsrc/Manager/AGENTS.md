@@ -27,7 +27,7 @@ Consider version planning alongside phases and tasks. A roadmap version has nume
 
 `main.cpp` contains the global `CONSOLE_APP_MAIN` and dispatches CLI commands. `Config` handles configuration, `Task` defines JSON records, `Store` handles project persistence, `Commands` implements project/phase/task commands, and `Roadmap` handles version checklists. Keep CLI help and documentation in sync with changes and maintain safe path validation.
 
-Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. Manager's built-in Git commands are disabled; use Git directly in the appropriate repository.
+Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. `mgr git commit` stages all changes in the configured root and generates the commit message from the diff; `mgr git pull` and `mgr git push` run there too. A commit includes every project in the root, including concurrent updates from other agents, so commit when a work step is complete. Inspect `mgr config get root` before committing.
 
 ## Project memory
 

@@ -12,7 +12,7 @@ mgr roadmap show OuluBSD/BazaarCore 1.0.0
 mgr set task OuluBSD/BazaarCore 1 1 status done
 ```
 
-Versions have numeric major, minor-group and minor components. `roadmap list`, `show`, `link`, and `unlink` manage the checklist; its check marks reflect task status. Projects, phases, tasks and roadmap versions have separate JSON files. Existing `./mgr/projects` data and Markdown plans are not migrated automatically. Use Git directly in the Plans repository; the old Manager git commands are disabled.
+Versions have numeric major, minor-group and minor components. `roadmap list`, `show`, `link`, and `unlink` manage the checklist; its check marks reflect task status. Projects, phases, tasks and roadmap versions have separate JSON files. Existing `./mgr/projects` data and Markdown plans are not migrated automatically. Manager git commands operate on the configured root: `mgr git commit` stages all changes there and generates the commit message from the diff; `pull` and `push` pass extra arguments to git. A commit includes every project in the root, so concurrent agent updates are committed together. Names of stage, task, issue and thread records come from their titles; `git commit` messages list those names.
 
 Build with `uppbuilder Manager` in BazaarCore.
 
