@@ -1,0 +1,14 @@
+description "EditorCommon (headless) - config file, tools, crypt helpers, project path helpers. Vendored from ai-upp; the GUI and capture parts of ai-upp EditorCommon are not part of this package.\377";
+
+uses
+	Core;
+
+file
+	ConfigFile.h,
+	ConfigFile.cpp,
+	Tools.h,
+	Tools.cpp,
+	CryptHelper.h,
+	CryptHelper.cpp,
+	ProjectPaths.h,
+	ProjectPaths.cpp;
