@@ -15,6 +15,9 @@ static void Check(bool ok, const char *what)
 
 GUI_APP_MAIN
 {
+	// GTK/Mesa/LLVM driver init allocates before the app body and never frees it;
+	// those blocks are not from this test, so keep the exit-time heap check to our own leaks.
+	MemoryIgnoreNonMainLeaks();
 	StdLogSetup(LOG_COUT | LOG_FILE);
 	Cout() << "=== PageCtrlCheck: Starting Automated Tests ===\n";
 

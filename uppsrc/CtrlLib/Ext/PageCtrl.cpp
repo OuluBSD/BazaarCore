@@ -483,7 +483,7 @@ PageCtrl::PageCtrl()
 	no_accept = accept_current = false;
 	NoWantFocus();
 	SetStyle(StyleDefault());
-	AddFrame(sb.Vert());
+	SetFrame(sb.Vert()); // replaces the default NullFrame; AddFrame would convert to multi-frame and leave frames[0].view uninitialised
 	sb.WhenScroll = [=] { Layout(); };
 	sb.SetLine(max(1,style->pageheight / 10));
 }
