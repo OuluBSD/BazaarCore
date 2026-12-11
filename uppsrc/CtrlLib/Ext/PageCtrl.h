@@ -1,3 +1,6 @@
+#ifndef _PageCtrl_h_
+#define _PageCtrl_h_
+
 #include <CtrlLib/CtrlLib.h>
 
 namespace Upp {
@@ -120,3 +123,5 @@ public:
 };
 
 } // namespace Upp
+
+#endif

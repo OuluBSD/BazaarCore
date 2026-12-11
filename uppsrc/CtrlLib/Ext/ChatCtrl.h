@@ -1,3 +1,6 @@
+#ifndef _ChatCtrl_h_
+#define _ChatCtrl_h_
+
 #include <CtrlLib/CtrlLib.h>
 #include "PageCtrl.h"
 
@@ -31,3 +34,5 @@ public:
 };
 
 } // namespace Upp
+
+#endif
