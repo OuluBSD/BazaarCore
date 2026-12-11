@@ -1,8 +1,5 @@
 description "CtrlLib extensions: PageCtrl and ChatCtrl\377B0,0,255";
 
-uses
-	CtrlLib;
-
 file
 	AGENTS.md,
 	PageCtrl.h,
