@@ -1,0 +1,10 @@
+description "3D perspective rotate+project helper for flat rectangular images (built on Geometry)";
+
+uses
+	CtrlCore,
+	Geometry,
+	Painter;
+
+file
+	Xform3D.h,
+	Xform3D.cpp;

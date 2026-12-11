@@ -117,4 +117,9 @@ file
 	Url.cpp,
 	VCS.cpp,
 	Visitor.cpp,
-	YAML.cpp;
+	YAML.cpp,
+	Game.h,
+	CardGameProtocol.h,
+	CardGameProtocol.cpp,
+	CardGameCompactPath.h,
+	CardGameCompactPath.cpp;
