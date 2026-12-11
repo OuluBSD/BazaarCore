@@ -1,4 +1,4 @@
-#include <CtrlLib/CtrlLib.h>
+#include <Ctrl/Lib/CtrlLib.h>
 #include "PageCtrl.h"
 
 namespace Upp {

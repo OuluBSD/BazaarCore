@@ -449,9 +449,31 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/CtrlLibInit.cpp CtrlLib_b/CtrlL
  	extGetSmartTextSize = GetSmartTextSize;
  
  	extDrawSmartText = [](Draw& draw, int x, int y, int cx, const char *text, Font font,
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/CtrlLib.h CtrlLib_b/CtrlLib.h
+--- a/CtrlLib.h	2026-10-31 17:16:38.870507800 +0200
++++ b/CtrlLib.h	2026-11-09 21:19:49.683964341 +0200
+@@ -57,4 +57,8 @@
+ 
+ }
+ 
++// Ctrl/Ext (PageCtrl, ChatCtrl) is attached to Ctrl/Lib: always available with CtrlLib
++#include <Ctrl/Ext/PageCtrl.h>
++#include <Ctrl/Ext/ChatCtrl.h>
++
+ #endif
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/CtrlLib.upp CtrlLib_b/CtrlLib.upp
 --- a/CtrlLib.upp	2026-10-31 17:16:38.870507800 +0200
 +++ b/CtrlLib.upp	2026-11-09 21:19:49.683964341 +0200
+@@ -4,7 +4,8 @@
+ 	NOGTK;
+ 
+ uses
+-	Ctrl/Core;
++	Ctrl/Core,
++	Ctrl/Ext;
+ 
+ uses(POSIX) PdfDraw;
+ 
 @@ -116,6 +116,7 @@
  	Chameleon readonly separator,
  	Ch.h,

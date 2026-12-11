@@ -1,7 +1,7 @@
 #ifndef _ChatCtrl_h_
 #define _ChatCtrl_h_
 
-#include <CtrlLib/CtrlLib.h>
+#include <Ctrl/Lib/CtrlLib.h>
 #include "PageCtrl.h"
 
 namespace Upp {

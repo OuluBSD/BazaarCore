@@ -1,7 +1,7 @@
 #ifndef _PageCtrl_h_
 #define _PageCtrl_h_
 
-#include <CtrlLib/CtrlLib.h>
+#include <Ctrl/Lib/CtrlLib.h>
 
 namespace Upp {
 

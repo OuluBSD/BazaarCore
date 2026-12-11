@@ -1,4 +1,4 @@
-description "CtrlLib extensions: PageCtrl and ChatCtrl\377B0,0,255";
+description "Ctrl/Lib extensions: PageCtrl and ChatCtrl\377B0,0,255";
 
 file
 	AGENTS.md,

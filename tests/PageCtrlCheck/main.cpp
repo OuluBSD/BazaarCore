@@ -1,6 +1,6 @@
 #include <CtrlLib/CtrlLib.h>
-#include <CtrlLib/Ext/PageCtrl.h>
-#include <CtrlLib/Ext/ChatCtrl.h>
+#include <Ctrl/Ext/PageCtrl.h>
+#include <Ctrl/Ext/ChatCtrl.h>
 
 using namespace Upp;
 

@@ -1,8 +1,7 @@
 description "PageCtrl and ChatCtrl unit checks\377";
 
 uses
-	CtrlLib,
-	CtrlLib/Ext;
+	CtrlLib;
 
 file
 	AGENTS.md,
