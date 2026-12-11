@@ -11,9 +11,6 @@ bin/
 *.so
 *.dylib
 .cache/
-applied-*/
-patched-*
-applied-patches/
-patched-uppsrc
+staged/
 .uppbuilder/
 tmp/

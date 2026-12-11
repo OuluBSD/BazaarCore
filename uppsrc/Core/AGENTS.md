@@ -43,7 +43,7 @@
 - (None - this is the base package)
 - All other U++ packages depend on Core
 - **Subpackage Decoupling & Ecosystem Splitting Plan**: See [`ai/info/core-subpackage-decoupling.md`](../../ai/info/core-subpackage-decoupling.md) for the active migration plan decoupling `uppsrc/Core/*` subpackages into domain repositories under OuluBSD / UppHub.
-- **Patched-Uppsrc & Single-Subpackage Consolidation**: See [`ai/info/bazaarcore-and-patched-uppsrc-architecture.md`](../../ai/info/bazaarcore-and-patched-uppsrc-architecture.md). To maximize BLITZ build performance, all loose extensions in `uppsrc/Core` are consolidated into `uppsrc/Core/Ext`, and base `Core.h` receives only surgical inclusion hooks.
+- **Patched-Uppsrc & Single-Subpackage Consolidation**: See [`ai/info/bazaarcore-and-staged/uppsrc-architecture.md`](../../ai/info/bazaarcore-and-staged/uppsrc-architecture.md). To maximize BLITZ build performance, all loose extensions in `uppsrc/Core` are consolidated into `uppsrc/Core/Ext`, and base `Core.h` receives only surgical inclusion hooks.
 
 ## Where To Start
 - Review `Core.h` — the umbrella aggregating all headers

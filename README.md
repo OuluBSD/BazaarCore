@@ -10,7 +10,7 @@ UppBootstrap  <--  AdvancedBuilder (UppBuilder)  <--  BazaarCore  <--  IDE (DevE
 ```
 1. **`UppBootstrap`**: Zero-dependency toolchain bootstrap (`umk` compiler & build methods).
 2. **`AdvancedBuilder` (`UppBuilder`)**: Meta-builder with 3-pillar bridge, multi-assembly chaining, deterministic config keys.
-3. **`BazaarCore`** (this repo): Foundation assembly (`patched-uppsrc`), single amalgamated `Core/Ext`, and Tier 3 packages (`Docking`, `Terminal`, `Manager`...).
+3. **`BazaarCore`** (this repo): Foundation assembly (`staged/uppsrc`), single amalgamated `Core/Ext`, and Tier 3 packages (`Docking`, `Terminal`, `Manager`...).
 4. **`IDE` (`DevEnv`)**: Modular developer environment application built on top of `BazaarCore` via `UppBuilder`.
 
 ## Overview
@@ -39,7 +39,7 @@ BazaarCore establishes a clean separation between pristine upstream U++ (`ultima
 
 BazaarCore uses **`uppbuilder`** (`OuluBSD/UppBuilder`) to materialize the staged assemblies from upstream:
 ```bash
-# Materialize core patched-uppsrc assembly:
+# Materialize core staged/uppsrc assembly:
 uppbuilder --apply-patches -v
 
 # Materialize all upstream assemblies (uppsrc, reference, tutorial, examples, upptst, autotest):
@@ -53,18 +53,18 @@ uppbuilder autotest/Bits
 ```
 
 ### Staged Upstream Assemblies (`applied-*`)
-- **`patched-uppsrc/`** / **`applied-patches/`**: Pristine upstream `uppsrc` with surgical hooks and restructured `Ctrl/Core` & `Ctrl/Lib`.
-- **`applied-reference/`**: 200+ modernized upstream reference packages (`reference/*`).
-- **`applied-tutorial/`**: 55+ modernized upstream tutorial packages (`tutorial/*`).
-- **`applied-examples/`**: 40+ modernized upstream demonstration applications (`examples/*`).
-- **`applied-upptst/`**: 190+ modernized upstream interactive/regression test suites (`upptst/*`).
-- **`applied-autotest/`**: 200+ modernized upstream automated unit test suites (`autotest/*`).
+- **`staged/uppsrc/`** / **`staged/uppsrc/`**: Pristine upstream `uppsrc` with surgical hooks and restructured `Ctrl/Core` & `Ctrl/Lib`.
+- **`staged/reference/`**: 200+ modernized upstream reference packages (`reference/*`).
+- **`staged/tutorial/`**: 55+ modernized upstream tutorial packages (`tutorial/*`).
+- **`staged/examples/`**: 40+ modernized upstream demonstration applications (`examples/*`).
+- **`staged/upptst/`**: 190+ modernized upstream interactive/regression test suites (`upptst/*`).
+- **`staged/autotest/`**: 200+ modernized upstream automated unit test suites (`autotest/*`).
 
 ### Global Configuration (`~/.config/uppbuilder/config.json`)
 ```json
 {
   "upstream": "/path/to/ultimatepp/uppsrc",
-  "patched_uppsrc": "/path/to/BazaarCore/patched-uppsrc"
+  "patched_uppsrc": "/path/to/BazaarCore/staged/uppsrc"
 }
 ```
 

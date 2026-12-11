@@ -17,17 +17,17 @@
 - `uppsrc/Skylark`, `AMP`, `Turtle`, `VirtualGui`: Headless services and virtual GUI.
 
 ## Staged Upstream Assemblies
-- `patched-uppsrc/` / `applied-patches/`: Pristine upstream `uppsrc` with surgical hooks and restructured `Ctrl/Core` & `Ctrl/Lib`.
-- `applied-reference/`: 200+ modernized reference packages (`reference/*`).
-- `applied-tutorial/`: 55+ modernized tutorial packages (`tutorial/*`).
-- `applied-examples/`: 40+ modernized demonstration applications (`examples/*`).
-- `applied-upptst/`: 190+ modernized interactive/regression test suites (`upptst/*`).
-- `applied-autotest/`: 200+ modernized automated unit test suites (`autotest/*`).
-All assemblies can be materialized via `uppbuilder materialize all`. All `applied-*/` and `patched-*` are git-ignored.
+- `staged/uppsrc/`: Pristine upstream `uppsrc` with surgical hooks and restructured `Ctrl/Core` & `Ctrl/Lib`.
+- `staged/reference/`: 200+ modernized reference packages (`reference/*`).
+- `staged/tutorial/`: 55+ modernized tutorial packages (`tutorial/*`).
+- `staged/examples/`: 40+ modernized demonstration applications (`examples/*`).
+- `staged/upptst/`: 190+ modernized interactive/regression test suites (`upptst/*`).
+- `staged/autotest/`: 200+ modernized automated unit test suites (`autotest/*`).
+All assemblies can be materialized via `uppbuilder materialize all`. `staged/` is git-ignored; `patches/` is the tracked source.
 
 ## Keeping Patches Current With Upstream
 `patches/*.patch` are diffs against one pinned upstream U++ revision. Re-check them whenever upstream `uppsrc` moves (periodically, and before any CtrlCore/CtrlLib/Core/Draw change):
 - Record the upstream revision that the current patches were made from. Pick the pristine tree with `--upstream <dir>`; the default checkout at `~/upp/uppsrc` may be newer or older.
-- `applied-patches/` is not refreshed when it already exists. Delete the affected `applied-*/` directory before `uppbuilder --upstream <dir> --apply-patches`, or stale hooks survive.
+- `staged/uppsrc/` is not refreshed when it already exists. Delete the affected `staged/<name>` directory before `uppbuilder --upstream <dir> --apply-patches`, or stale hooks survive.
 - Do not run `--make-patches` blindly. On a revision mismatch it rewrites unrelated patches (Core, CtrlCore, Draw) and creates new files for other packages. Hand-add or edit only the hunks you changed, and check them with `patch --dry-run`.
 - Verify after an update: rebuild `tests/PageCtrlCheck` from a fresh applied tree and run the CI matrix.

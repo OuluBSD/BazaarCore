@@ -13,7 +13,7 @@
 
 ## Patch Relationship
 
-Tracked `patches/*.patch` files are the source used to materialize `applied-patches` and `patched-uppsrc`. The generated trees are outputs, not edit targets. `Core.upp` and `Core.h` intentionally connect base Core to this package; the remaining platform and compatibility changes must stay explicit in the surgical patch set.
+Tracked `patches/*.patch` files are the source used to materialize `staged/uppsrc` and `staged/uppsrc`. The generated trees are outputs, not edit targets. `Core.upp` and `Core.h` intentionally connect base Core to this package; the remaining platform and compatibility changes must stay explicit in the surgical patch set.
 
 ## Validation
 
