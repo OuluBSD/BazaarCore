@@ -1,0 +1,12 @@
+description "PageCtrl and ChatCtrl unit checks\377";
+
+uses
+	CtrlLib,
+	CtrlLib/Ext;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI";
