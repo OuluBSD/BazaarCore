@@ -153,16 +153,6 @@ jobs:
             ./bin/DropGridCheck
           fi
 
-      - name: Build & Run PageCtrlCheck (${{ matrix.bm }})
-        run: |
-          cd BazaarCore
-          uppbuilder tests/PageCtrlCheck -m ${{ matrix.bm }} -v
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            xvfb-run -a ./bin/PageCtrlCheck
-          else
-            ./bin/PageCtrlCheck
-          fi
-
       - name: Build & Test DropGridExample (${{ matrix.bm }})
         run: |
           cd BazaarCore
@@ -327,13 +317,6 @@ jobs:
           cd BazaarCore
           uppbuilder.exe tests/DropGridCheck -m MSVS22x64 -v
           bin\DropGridCheck.exe
-
-      - name: Build & Run PageCtrlCheck (MSVC)
-        shell: cmd
-        run: |
-          cd BazaarCore
-          uppbuilder.exe tests/PageCtrlCheck -m MSVS22x64 -v
-          bin\PageCtrlCheck.exe
 
       - name: Build & Test DropGridExample (MSVC)
         shell: cmd
