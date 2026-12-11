@@ -24,3 +24,10 @@
 - `applied-upptst/`: 190+ modernized interactive/regression test suites (`upptst/*`).
 - `applied-autotest/`: 200+ modernized automated unit test suites (`autotest/*`).
 All assemblies can be materialized via `uppbuilder materialize all`. All `applied-*/` and `patched-*` are git-ignored.
+
+## Keeping Patches Current With Upstream
+`patches/*.patch` are diffs against one pinned upstream U++ revision. Re-check them whenever upstream `uppsrc` moves (periodically, and before any CtrlCore/CtrlLib/Core/Draw change):
+- Record the upstream revision that the current patches were made from. Pick the pristine tree with `--upstream <dir>`; the default checkout at `~/upp/uppsrc` may be newer or older.
+- `applied-patches/` is not refreshed when it already exists. Delete the affected `applied-*/` directory before `uppbuilder --upstream <dir> --apply-patches`, or stale hooks survive.
+- Do not run `--make-patches` blindly. On a revision mismatch it rewrites unrelated patches (Core, CtrlCore, Draw) and creates new files for other packages. Hand-add or edit only the hunks you changed, and check them with `patch --dry-run`.
+- Verify after an update: rebuild `tests/PageCtrlCheck` from a fresh applied tree and run the CI matrix.
