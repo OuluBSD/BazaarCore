@@ -1,4 +1,4 @@
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Core.h applied-patches/Core/Core.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Core.h staged/uppsrc/Core/Core.h
 --- a/Core.h	2026-10-31 17:16:38.853507600 +0200
 +++ b/Core.h	2026-11-09 00:48:35.166940800 +0200
 @@ -271,20 +271,6 @@
@@ -57,12 +57,12 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  #if (defined(TESTLEAKS) || defined(HEAPDBG)) && defined(COMPILER_GCC) && defined(UPP_HEAP)
  
  //Place it to the begining of each file to be the first function called in whole executable...
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Core.upp applied-patches/Core/Core.upp
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Core.upp staged/uppsrc/Core/Core.upp
 --- a/Core.upp	2026-10-31 17:16:38.853507600 +0200
 +++ b/Core.upp	2026-11-05 00:33:10.716525700 +0200
-@@ -38,6 +38,9 @@
+@@ -43,6 +43,9 @@
  
- external_dependency(RPM) "zlib-ng-compat-devel|zlib-devel lz4-devel xxhash-devel pcre2-devel";
+ external_dependency(PACMAN) "zlib lz4 xxhash pcre2";
  
 +uses
 +	Core/Ext;
@@ -70,7 +70,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  file
  	Core.h options(BUILDER_OPTION) PCH,
  	config.h,
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/config.h applied-patches/Core/config.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/config.h staged/uppsrc/Core/config.h
 --- a/config.h	2026-10-31 17:16:38.859507700 +0200
 +++ b/config.h	2026-10-31 14:23:25.720223700 +0200
 @@ -214,4 +214,8 @@
@@ -83,7 +83,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
 +#endif
 +
 +#endif
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Heap.h applied-patches/Core/Heap.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Heap.h staged/uppsrc/Core/Heap.h
 --- a/Heap.h	2026-03-18 23:06:21.331714900 +0200
 +++ b/Heap.h	2026-10-31 14:23:25.695223700 +0200
 @@ -14,6 +14,9 @@
@@ -117,7 +117,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  inline void   MemoryInitDiagnostics()      {}
  inline void   MemoryCheck() {}
  inline void   MemoryCheckDebug() {}
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/ValueUtil.h applied-patches/Core/ValueUtil.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/ValueUtil.h staged/uppsrc/Core/ValueUtil.h
 --- a/ValueUtil.h	2024-05-09 10:31:07.803963800 +0300
 +++ b/ValueUtil.h	2026-11-05 00:33:10.716525700 +0200
 @@ -424,6 +424,12 @@
@@ -134,7 +134,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  	Value& GetAdd(const Value& key)                  { return UnShare().GetAdd(key); }
  	Value& operator()(const Value& key)              { return GetAdd(key); }
 
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/String.h applied-patches/Core/String.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/String.h staged/uppsrc/Core/String.h
 --- a/String.h	2026-03-14 17:37:18.807909800 +0200
 +++ b/String.h	2026-10-31 14:23:25.712223600 +0200
 @@ -42,6 +42,7 @@
@@ -161,7 +161,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  	WString& operator=(WString&& s)                         { if(this != &s) { WString0::FFree(); WString0::Pick0(pick(s)); } return *this; }
  	WString& operator=(WStringBuffer& b)                    { *this = WString(b); return *this; }
  
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Color.h applied-patches/Core/Color.h
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Color.h staged/uppsrc/Core/Color.h
 --- a/Color.h	2025-06-15 18:04:36.438295900 +0300
 +++ b/Color.h	2026-11-12 17:34:32.262048700 +0200
 @@ -88,7 +88,8 @@
@@ -196,7 +196,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  	static void Refresh();
  	static void Write(Color c, Color val);
  
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Color.cpp applied-patches/Core/Color.cpp
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Color.cpp staged/uppsrc/Core/Color.cpp
 --- a/Color.cpp	2025-06-15 18:04:36.437795900 +0300
 +++ b/Color.cpp	2026-11-12 17:34:32.263048700 +0200
 @@ -128,12 +128,35 @@
@@ -247,7 +247,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  		return 0;
  }
 
-diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Debug.cpp applied-patches/Core/Debug.cpp
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Debug.cpp staged/uppsrc/Core/Debug.cpp
 --- a/Debug.cpp	2026-10-31 17:16:38.853507600 +0200
 +++ b/Debug.cpp	2026-10-31 14:23:25.693223300 +0200
 @@ -61,7 +61,7 @@
