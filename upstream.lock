@@ -1,0 +1,5 @@
+# Last upstream U++ revision that the patches in patches/ were verified against.
+# Written by tools/check-upstream.sh --update. Do not edit by hand.
+upstream_url=https://github.com/ultimatepp/ultimatepp
+upstream_rev=d9b637caac354abd19bdc089b5712fd70dc950f3
+upstream_date=2026-12-11T20:06:05+01:00

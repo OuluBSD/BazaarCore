@@ -27,6 +27,9 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 
 ## Keeping Patches Current With Upstream
 `patches/*.patch` are diffs against one pinned upstream U++ revision. Re-check them whenever upstream `uppsrc` moves (periodically, and before any CtrlCore/CtrlLib/Core/Draw change):
+- `upstream.lock` records the last upstream revision the patches were verified against. Check it with `tools/check-upstream.sh --pinned`; check latest upstream master with `tools/check-upstream.sh`. Run `--update` only after all patches apply and the CI matrix passes, then commit the lock.
+- The weekly `upstream-check.yml` workflow runs both checks. A failure on master means patches need re-anchoring; the pinned check must always pass.
+- `tools/check-upstream.sh` works from a cached blob-less clone under `~/.cache/bazaarcore/upstream-check`, so it never touches the user's upstream checkout.
 - Record the upstream revision that the current patches were made from. Pick the pristine tree with `--upstream <dir>`; the default checkout at `~/upp/uppsrc` may be newer or older.
 - `staged/uppsrc/` is not refreshed when it already exists. Delete the affected `staged/<name>` directory before `uppbuilder --upstream <dir> --apply-patches`, or stale hooks survive.
 - Do not run `--make-patches` blindly. On a revision mismatch it rewrites unrelated patches (Core, CtrlCore, Draw) and creates new files for other packages. Hand-add or edit only the hunks you changed, and check them with `patch --dry-run`.

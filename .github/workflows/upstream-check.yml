@@ -1,0 +1,78 @@
+name: Upstream patch check
+
+# Verifies that patches/ still apply to upstream U++.
+# - The pinned revision in upstream.lock must always pass.
+# - Latest upstream master is checked too; a failure there means patches need
+#   re-anchoring, and upstream.lock should be updated after they are fixed.
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"   # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout BazaarCore
+        uses: actions/checkout@v4
+
+      - name: Checkout UppBootstrap
+        uses: actions/checkout@v4
+        with:
+          repository: OuluBSD/UppBootstrap
+          path: UppBootstrap
+
+      - name: Checkout UppBuilder
+        uses: actions/checkout@v4
+        with:
+          repository: OuluBSD/UppBuilder
+          path: UppBuilder
+
+      - name: Checkout Upstream U++ (ultimatepp) for umk
+        uses: actions/checkout@v4
+        with:
+          repository: ultimatepp/ultimatepp
+          path: ultimatepp
+          sparse-checkout: |
+            mkumk_blitz.cpp
+            Makefile
+            uppsrc/**
+          sparse-checkout-cone-mode: false
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make clang g++ libbz2-dev libexpat1-dev libfontconfig1-dev libfreetype-dev liblz4-dev liblzma-dev libpcre2-dev libpng-dev libjpeg-dev libx11-dev libxcb1-dev libxxhash-dev libzstd-dev zlib1g-dev libgtk-3-dev libnotify-dev
+
+      - name: Bootstrap umk with UppBootstrap
+        env:
+          CXX: g++
+        run: |
+          cd UppBootstrap
+          chmod +x ./bootstrap.sh
+          ./bootstrap.sh --upp-root "$GITHUB_WORKSPACE/ultimatepp" --verbose
+          echo "$GITHUB_WORKSPACE/ultimatepp/bin" >> "$GITHUB_PATH"
+
+      - name: Bootstrap UppBuilder
+        env:
+          CXX: g++
+        run: |
+          cd UppBuilder
+          chmod +x ./bootstrap.sh
+          ./bootstrap.sh
+          echo "$GITHUB_WORKSPACE/UppBuilder" >> "$GITHUB_PATH"
+
+      - name: Check pinned upstream revision (must pass)
+        run: |
+          cd BazaarCore
+          chmod +x tools/check-upstream.sh
+          tools/check-upstream.sh --pinned --uppbuilder "$GITHUB_WORKSPACE/UppBuilder/uppbuilder"
+
+      - name: Check latest upstream master (drift report)
+        run: |
+          cd BazaarCore
+          tools/check-upstream.sh --uppbuilder "$GITHUB_WORKSPACE/UppBuilder/uppbuilder"
