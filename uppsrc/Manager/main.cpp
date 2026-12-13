@@ -20,7 +20,8 @@ void ShowHelp() {
 	       << "\n"
 	       << "  Manager list   project\n"
 	       << "  Manager list   phase   <project>\n"
-	       << "  Manager list   task    <project> [<phase>]\n"
+	       << "  Manager list   task <project> [<phase|*>] [--all] [--status open,blocked]\n"
+	       << "                     [--search <text>] [--group-by phase] [--verbose] [--pretty|--raw]\n"
 	       << "\n"
 	       << "  Manager set    project <slug|title>            <field> <value>\n"
 	       << "  Manager set    phase   <project> <idx|title>   <field> <value>\n"
@@ -113,6 +114,18 @@ CONSOLE_APP_MAIN {
 	cmd.AddArg("help",    'h', "show this help", false);
 	cmd.AddArg('v', "verbose", false, "verbose output");
 	cmd.AddArg("verbose", 'v', "verbose output", false);
+	cmd.AddArg('a', "all", false, "include completed tasks in task list");
+	cmd.AddArg("all", 'a', "include completed tasks in task list", false);
+	cmd.AddArg('p', "pretty", false, "pretty task list output");
+	cmd.AddArg("pretty", 'p', "pretty task list output", false);
+	cmd.AddArg('r', "raw", false, "raw JSON task list output");
+	cmd.AddArg("raw", 'r', "raw JSON task list output", false);
+	cmd.AddArg('s', "filter task status", true, "status[,status...]");
+	cmd.AddArg("status", 's', "filter task status", true, "status[,status...]");
+	cmd.AddArg('q', "search task text", true, "text");
+	cmd.AddArg("search", 'q', "search task text", true, "text");
+	cmd.AddArg('g', "group pretty task output", true, "phase");
+	cmd.AddArg("group-by", 'g', "group pretty task output", true, "phase");
 	// verb-driven grammar: do NOT pre-declare positionals — we want every
 	// non-option token to land in GetRest() verbatim.
 	cmd.SetStopOnPositional(true);
@@ -136,6 +149,16 @@ CONSOLE_APP_MAIN {
 	for(int i = 0; i < cmd.GetPositionalCount(); i++) {
 		Value v = cmd.GetPositional(i);
 		argv.Insert(0, v.Is<String>() ? v.ToString() : AsString(v));
+	}
+	bool task_list = argv.GetCount() >= 2 && argv[0] == "list" && argv[1] == "task";
+	if(task_list) {
+		if(cmd.IsArg('a') || cmd.IsArg("all")) argv.Add("--all");
+		if(cmd.IsArg('p') || cmd.IsArg("pretty")) argv.Add("--pretty");
+		if(cmd.IsArg('r') || cmd.IsArg("raw")) argv.Add("--raw");
+		if(cmd.IsArg('v') || cmd.IsArg("verbose")) argv.Add("--verbose");
+		if(cmd.IsArg('s') || cmd.IsArg("status")) { argv.Add("--status"); argv.Add(cmd.GetArg('s')); }
+		if(cmd.IsArg('q') || cmd.IsArg("search")) { argv.Add("--search"); argv.Add(cmd.GetArg('q')); }
+		if(cmd.IsArg('g') || cmd.IsArg("group-by")) { argv.Add("--group-by"); argv.Add(cmd.GetArg('g')); }
 	}
 
 	if(argv.IsEmpty()) {

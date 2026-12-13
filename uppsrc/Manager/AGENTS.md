@@ -17,6 +17,8 @@ When planning work for another repository, include the intended Plans checkout a
 
 ## Data model and planning
 
+Task lists hide `done` by default. `--all` includes completed work, `--status open,blocked` filters statuses, `--search <text>` searches task fields and `--group-by phase` groups pretty output. `AI_AGENT=1` or `AGENT=1` selects JSON; `--raw`/`-r` and `--pretty`/`-p` override. JSON includes project and count metadata; verbose JSON includes description, details, instructions, result and `link_next_task`. Color is only emitted for terminals when `NO_COLOR` is unset.
+
 Project identity is a case-preserving `<organization>/<project>` pair, with `personal` for personal projects. Keep path components validated and preserve existing JSON data. Projects live at `<root>/<organization>/<project>/`; their project record, phases, tasks and roadmap versions have separate JSON files. Tasks belong to phases, and phase and task sequence numbers are scoped to each project.
 
 Before planning, inspect existing project context, phases, tasks and roadmap. Record shared context at project level, organize work into meaningful phases, and give tasks actionable instructions and expected outcomes. Preserve instructions, results and status when updating existing records. Record the outcome and relevant verification in the task result when work is completed.
