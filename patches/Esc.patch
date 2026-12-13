@@ -1,0 +1,4022 @@
+diff -ruN a/Bytecode.cpp b/Bytecode.cpp
+--- a/Bytecode.cpp	1970-01-01 02:00:00.000000000 +0200
++++ b/Bytecode.cpp	2026-12-12 17:16:49.598625369 +0200
+@@ -0,0 +1,1164 @@
++#include "Esc.h"
++#if USE_ESC_BYTECODE
++
++namespace UPP {
++
++
++#define EMIT_FLAGS __FILE__, __LINE__
++#define Emit(x) Emit_(x, EMIT_FLAGS)
++#define Emit1(x, a) Emit1_(x, a, EMIT_FLAGS)
++#define Emit2(x, a, b) Emit2_(x, a, b, EMIT_FLAGS)
++#define Emit3(x, a, b, c) Emit3_(x, a, b, c, EMIT_FLAGS)
++#define EmitLabel(x) EmitLabel_(x, EMIT_FLAGS)
++#define EmitPushVar(x) EmitPushVar_(x, EMIT_FLAGS)
++#define EmitPopVar(x, y) EmitPopVar_(x, y, EMIT_FLAGS)
++
++
++#ifdef _MSC_VER
++#pragma inline_depth(255)
++#pragma optimize("t", on)
++#endif
++
++#define LTIMING(x)  // RTIMING(x)
++
++
++
++int EscIrValue::total = 0;
++int EscIrValue::GetTotalCount() {return total;}
++int EscIrValue::GetMaxTotalCount() {return 1000000;}
++
++
++
++void IrVM::TestLimit()
++{
++	LTIMING("TestLimit1");
++	if(op_limit < 0)
++		ThrowError("out of operations limit - considered frozen");
++}
++
++void EscCompiler::OutOfMemory()
++{
++	ThrowError("Out of memory");
++}
++
++void EscCompiler::TestLimit()
++{
++	LTIMING("TestLimit2");
++	if(EscIrValue::GetTotalCount() >= EscIrValue::GetMaxTotalCount())
++		OutOfMemory();
++}
++
++EscIrValue EscCompiler::Get()
++{
++	LTIMING("Get");
++	Emit(EIR_R_GET);
++	EscIrValue v;
++	v.SetRegisterValue(0);
++	return v;
++}
++
++void EscCompiler::Assign(const EscIrValue& src)
++{
++	Emit1(EIR_ASSIGN_R_LVAL_VALUE, src);
++}
++
++void EscCompiler::Subscript(String id)
++{
++	LTIMING("Subscript");
++	
++	for(;;) {
++		TestLimit();
++		if(Char('[')) {
++			if(Char(']'))
++				Emit(EIR_R_SBS_ARRAYADD_EMPTY);
++			else {
++				EscIrValue v1, v2;
++				if(!IsChar(',') && !IsChar(':'))
++					v1 = GetExp();
++				
++				if(Char(',')) {
++					if(!IsChar(']')) {
++						v1 = EmitPushVar(v1);
++						v2 = GetExp();
++						v1 = EmitPopVar(v1, v2);
++					}
++					Emit2(EIR_R_SBS_ARRAYADD_1_ARRAY2, v1, v2);
++				}
++				else
++				if(Char(':')) {
++					if(!IsChar(']')) {
++						v1 = EmitPushVar(v1);
++						v2 = GetExp();
++						v1 = EmitPopVar(v1, v2);
++					}
++					Emit3(EIR_R_SBS_ARRAYADD_1_ARRAY3, v1, v2, EscIrValue());
++				}
++				else
++					Emit1(EIR_R_SBS_ARRAYADD_1, v1);
++				PassChar(']');
++			}
++		}
++		else
++		if(Char('.')) {
++			Emit(EIR_ASSIGN_RSELF_R);
++			id = ReadId();
++			Emit1(EIR_R_SBS_ARRAYADD_1, id);
++		}
++		else
++		if(Char('(')) {
++			LTIMING("call fn");
++			Emit(EIR_ARGVEC_PUSH_NEW);
++			if(!Char(')')) {
++				for(;;) {
++					LTIMING("make args");
++					Emit(EIR_PUSH_R_EMPTY);
++					Exp();
++					Emit(EIR_POP_R_ARGVEC_ADD);
++					if(Char(')')) break;
++					PassChar(',');
++				}
++			}
++			if(!IsChar2('!', '=') && Char('!')) {
++				Emit(EIR_PUSH_R_RSELF);
++				Term();
++				EscIrValue g = Get();
++				Emit(EIR_POP_R_RSELF);
++				Emit1(EIR_OP_INEQ_RSELF, g);
++			}
++			{
++				EscIrValue v = Get();
++				Emit2(EIR_EXECUTE_LAMBDA, id, v);
++			}
++			Emit(EIR_ARGVEC_POP);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::Subscript()
++{
++	Subscript(String());
++}
++
++void EscCompiler::Term()
++{
++	Emit(EIR_R_SBS_RESET);
++
++	TestLimit();
++	if(IsChar2('0', 'x') || IsChar2('0', 'X')) {
++		Emit1(EIR_ASSIGN_R, ReadNumber64(16));
++		return;
++	}
++	if(IsChar2('0', 'b') || IsChar2('0', 'B')) {
++		Emit1(EIR_ASSIGN_R, ReadNumber64(2));
++		return;
++	}
++	if(IsChar2('0', '.')) {
++		Emit1(EIR_ASSIGN_R, ReadDouble());
++		return;
++	}
++	if(IsChar('0')) {
++		Emit1(EIR_ASSIGN_R, IsNumber() ? ReadNumber64(8) : 0);
++		return;
++	}
++	if(IsNumber()) {
++		// TODO: int64 !
++		Emit1(EIR_ASSIGN_R, ReadDouble());
++		return;
++	}
++	if(IsString()) {
++		Emit1(EIR_ASSIGN_R, EscIrValue(ReadString().ToWString()));
++		return;
++	}
++	if(IsChar('\'')) {
++		WString s = ReadString('\'', true).ToWString();
++		if(s.GetLength() != 1)
++			ThrowError("invalid character literal");
++		Emit1(EIR_ASSIGN_R, (int64)s[0]);
++		return;
++	}
++	if(Char('@')) {
++		Emit1(EIR_ASSIGN_R, ReadLambda(*this));
++		Subscript();
++		return;
++	}
++	if(Id("void")) {
++		Emit(EIR_ASSIGN_R_VOID);
++		return;
++	}
++	if(Char('{')) {
++		Emit(EIR_ASSIGN_R_EMPTYMAP);
++		if(!Char('}')) {
++			for(;;) {
++				EscIrValue a = GetExp();
++				PassChar(':');
++				a = EmitPushVar(a);
++				EscIrValue b = GetExp();
++				a = EmitPopVar(a, b);
++				Emit2(EIR_R_MAPSET, a, b);
++				if(Char('}'))
++					break;
++				PassChar(',');
++				TestLimit();
++			}
++		}
++		Subscript();
++		return;
++	}
++	if(Char('[')) {
++		Emit(EIR_ASSIGN_R_EMPTYARRAY);
++		if(!Char(']')) {
++			for(;;) {
++				Emit1(EIR_R_ARRAYADD, GetExp());
++				if(Char(']'))
++					break;
++				PassChar(',');
++				TestLimit();
++			}
++		}
++		Subscript();
++		return;
++	}
++	if(Char('(')) {
++		Exp();
++		PassChar(')');
++		Subscript();
++		return;
++	}
++	
++	Emit(EIR_PUSH_RSELF_EMPTY);
++	bool  _global = false;
++	if(Char('.')) {
++		Emit(EIR_ASSERT_SELF_MAP);
++		Emit(EIR_ASSIGN_RSELF_LVAL_SELF);
++	}
++	else
++	if(Char(':'))
++		_global = true;
++	if(IsId()) {
++		String id = ReadId();
++		
++		if(id == "self") {
++			Emit(EIR_ASSERT_SELF_MAP);
++			Emit(EIR_ASSIGN_RSELF_LVAL_SELF);
++		}
++		else {
++			EscIrValue lbl_exit = CreateLabel();
++			
++			// EmitLabel(lbl_a);
++			EscIrValue tmp, b;
++			if (!_global && IsChar('(')) {
++				//EscIrValue lbl_a = CreateLabel();
++				EscIrValue lbl_b = CreateLabel();
++				EscIrValue lbl_c = CreateLabel();
++				
++				Emit1(EIR_HAS_VAR, id);
++				b.SetRegisterValue(0);
++				Emit2(EIR_JUMP_IF_TRUE, b, lbl_c);
++				
++				b = EmitSelfLambdaCheck(id, tmp, EMIT_FLAGS);
++				Emit2(EIR_JUMP_IF_FALSE, b, lbl_b);
++				{
++				    Emit(EIR_ASSIGN_RSELF_LVAL_SELF);
++					Emit1(EIR_ASSIGN_R, tmp);
++					Emit1(EIR_JUMP, lbl_exit);
++				}
++				
++				EmitLabel(lbl_b);
++				b = EmitGlobalLambdaCheck(id, tmp, EMIT_FLAGS);
++				Emit2(EIR_JUMP_IF_FALSE, b, lbl_c);
++				{
++					Emit1(EIR_ASSIGN_R_GLOBALIDX, tmp);
++					Emit1(EIR_JUMP, lbl_exit);
++				}
++				EmitLabel(lbl_c);
++			}
++			
++			EscIrValue lbl_d = CreateLabel();
++			
++			b = EmitSelfLvalCheck(EMIT_FLAGS);
++			Emit2(EIR_JUMP_IF_FALSE, b, lbl_d);
++			{
++				Emit(EIR_ASSIGN_R_RSELF);
++				Emit1(EIR_R_SBS_ARRAYADD_1, id);
++				Emit1(EIR_JUMP, lbl_exit);
++			}
++			
++			EmitLabel(lbl_d);
++			
++			ASSERT(id.GetCount());
++			if (_global)
++				Emit1(EIR_ASSIGN_R_LVAL_GLOBAL_GETADD, id);
++			else
++				Emit1(EIR_ASSIGN_R_LVAL_VAR_GETADD, id);
++			
++			EmitLabel(lbl_exit);
++		}
++		
++		try {
++			Subscript(id);
++		}
++		catch(CParser::Error e) {
++			throw CParser::Error(id + ": " + e);
++		}
++	}
++	else
++		ThrowError("invalid expression");
++	
++	Emit(EIR_POP_RSELF);
++}
++
++String Lims(const String& s)
++{
++	return s.GetLength() > 80 ? s.Mid(0, 80) : s;
++}
++
++void EscCompiler::Unary()
++{
++	if(Char2('+', '+')) {
++		Unary();
++		EscIrValue v = Get();
++		Emit1(EIR_OP_PREINC, v);
++	}
++	else
++	if(Char2('-', '-')) {
++		Unary();
++		EscIrValue v = Get();
++		Emit1(EIR_OP_PREDEC, v);
++	}
++	else
++	if(Char('-')) {
++		Unary();
++		EscIrValue v = Get();
++		Emit1(EIR_OP_NEGATIVE, v);
++	}
++	else
++	if(Char('+')) {
++		Unary();
++		EscIrValue v = Get();
++		Emit1(EIR_OP_POSITIVE, v);
++	}
++	else
++	if(Char('!')) {
++		Unary();
++		Emit1(EIR_OP_NOT, Get());
++	}
++	else
++	if(Char('~')) {
++		Unary();
++		Emit1(EIR_OP_NEGATE, Get());
++	}
++	else
++		Term();
++
++	if(Char2('+', '+')) {
++		Emit1(EIR_OP_POSTINC, Get());
++	}
++	if(Char2('-', '-')) {
++		Emit1(EIR_OP_POSTDEC, Get());
++	}
++}
++
++void EscCompiler::Mul()
++{
++	Unary();
++	for(;;) {
++		if(!IsChar2('*', '=') && Char('*')) {
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_EMPTY);
++			Unary();
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_MULARRAY, EmitPopVar(a, b), b);
++		}
++		else
++		if(!IsChar2('/', '=') && Char('/')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Unary();
++			Emit(EIR_POP_R_TEMP);
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_TEMP);
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_DIVASS1, EmitPopVar(a, b), b);
++		}
++		else
++		if(!IsChar2('%', '=') && Char('%')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Unary();
++			Emit(EIR_POP_R_R1);
++			Emit(EIR_OP_MODASS1);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::Add()
++{
++	Mul();
++	for(;;) {
++		if(!IsChar2('+', '=') && Char('+')) {
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_EMPTY);
++			Mul();
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_ADDASS1, EmitPopVar(a, b), b);
++		}
++		else
++		if(!IsChar2('-', '=') && Char('-')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Mul();
++			Emit(EIR_POP_R_TEMP);
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_TEMP);
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_SUBASS1, EmitPopVar(a, b), b);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::Shift()
++{
++	Add();
++	for(;;) {
++		if(Char2('<', '<')) {
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_EMPTY);
++			Add();
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_LSHF, EmitPopVar(a, b), b);
++		}
++		else
++		if(Char2('>', '>')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Add();
++			Emit(EIR_POP_R_R1);
++			Emit(EIR_OP_RSHF);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::DoCompare(const char *op)
++{
++	Emit(EIR_PUSH_R_EMPTY);
++	Shift();
++	Emit(EIR_POP_R_TEMP);
++	EscIrValue a = EmitPushVar(Get());
++	Emit(EIR_PUSH_R_TEMP);
++	EscIrValue b = Get();
++	Emit(EIR_POP_R);
++	Emit3(EIR_OP_CMP, EmitPopVar(a, b), b, op);
++}
++
++void EscCompiler::Compare()
++{
++	Shift();
++	for(;;) {
++		if (Char2('>', '=')) {
++			DoCompare(">=");
++			Emit1(EIR_OP_CMP_RESULT, 0);
++		}
++		else if (Char2('<', '=')) {
++			DoCompare("<=");
++			Emit1(EIR_OP_CMP_RESULT, 1);
++		}
++		else if (Char('>')) {
++			DoCompare(">");
++			Emit1(EIR_OP_CMP_RESULT, 2);
++		}
++		else if (Char('<')) {
++			DoCompare("<");
++			Emit1(EIR_OP_CMP_RESULT, 3);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::Equal()
++{
++	Compare();
++	for(;;) {
++		if(Char2('=', '=')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Compare();
++			Emit(EIR_POP_R_TEMP);
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_TEMP);
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_EQ, EmitPopVar(a, b), b);
++		}
++		else
++		if(Char2('!', '=')) {
++			Emit(EIR_PUSH_R_EMPTY);
++			Compare();
++			Emit(EIR_POP_R_TEMP);
++			EscIrValue a = EmitPushVar(Get());
++			Emit(EIR_PUSH_R_TEMP);
++			EscIrValue b = Get();
++			Emit(EIR_POP_R);
++			Emit2(EIR_OP_INEQ, EmitPopVar(a, b), b);
++		}
++		else
++			return;
++	}
++}
++
++void EscCompiler::BinAnd()
++{
++	Equal();
++	while(!IsChar2('&', '&') && Char('&')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Equal();
++		Emit(EIR_POP_R_R1);
++		Emit(EIR_ASSIGN_R_BWAND);
++	}
++}
++
++void EscCompiler::BinXor()
++{
++	BinAnd();
++	while(Char('^')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		BinAnd();
++		Emit(EIR_POP_R_R1);
++		Emit(EIR_ASSIGN_R_BWXOR);
++	}
++}
++
++void EscCompiler::BinOr()
++{
++	BinXor();
++	while(!IsChar2('|', '|') && Char('|')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		BinXor();
++		Emit(EIR_POP_R_R1);
++		Emit(EIR_ASSIGN_R_BWOR);
++	}
++}
++
++void EscCompiler::And()
++{
++	BinOr();
++	if(IsChar2('&', '&')) {
++		EscIrValue b = IsTrue(Get());
++		EscIrValue exit = CreateLabel();
++		while(Char2('&', '&')) {
++			Emit2(EIR_JUMP_IF_FALSE, b, exit);
++			b = EmitPushVar(b);
++			Emit(EIR_PUSH_R_EMPTY);
++			BinOr();
++			EscIrValue v = IsTrue(Get());
++			Emit(EIR_POP_R);
++			b = EmitPopVar(b, v);
++			Emit2(EIR_OP_ANDASS1, b, v);
++		}
++		EmitLabel(exit);
++		
++		Emit1(EIR_ASSIGN_R, b);
++	}
++}
++
++void EscCompiler::Or()
++{
++	And();
++	if(IsChar2('|', '|')) {
++		EscIrValue b = IsTrue(Get());
++		EscIrValue exit = CreateLabel();
++		while(Char2('|', '|')) {
++			Emit2(EIR_JUMP_IF_TRUE, b, exit);
++			b = EmitPushVar(b);
++			Emit(EIR_PUSH_R_EMPTY);
++			And();
++			EscIrValue v = IsTrue(Get());
++			Emit(EIR_POP_R);
++			b = EmitPopVar(b, v);
++			Emit2(EIR_OP_ORASS1, b, v);
++		}
++		EmitLabel(exit);
++		
++		Emit1(EIR_ASSIGN_R, b);
++	}
++}
++
++void EscCompiler::Cond()
++{
++	Or();
++	if(Char('?')) {
++		EscIrValue t = IsTrue(Get());
++		EscIrValue exit = CreateLabel();
++		EscIrValue els = CreateLabel();
++		Emit2(EIR_JUMP_IF_FALSE, t, els); {
++			Cond();
++		}
++		PassChar(':');
++		Emit1(EIR_JUMP, exit);
++		EmitLabel(els); {
++			Cond();
++		}
++		EmitLabel(exit);
++	}
++}
++
++void EscCompiler::Assign()
++{
++	Cond();
++	if(Char('=')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Assign();
++		EscIrValue a = Get();
++		Emit(EIR_POP_R);
++		Assign(a);
++	}
++	else
++	if(Char2('+', '=')) {
++		EscIrValue a = EmitPushVar(Get());
++		Emit(EIR_PUSH_R_EMPTY);
++		Cond();
++		EscIrValue b = Get();
++		Emit(EIR_POP_R);
++		Emit2(EIR_OP_ADDASS2, EmitPopVar(a, b), b);
++	}
++	else
++	if(Char2('-', '=')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Cond();
++		Emit(EIR_POP_R_TEMP);
++		EscIrValue a = EmitPushVar(Get());
++		Emit(EIR_PUSH_R_TEMP);
++		EscIrValue b = Get();
++		Emit(EIR_POP_R);
++		Emit2(EIR_OP_SUBASS2, EmitPopVar(a, b), b);
++	}
++	else
++	if(Char2('*', '=')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Cond();
++		Emit(EIR_POP_R_TEMP);
++		EscIrValue a = EmitPushVar(Get());
++		Emit(EIR_PUSH_R_TEMP);
++		EscIrValue b = Get();
++		Emit(EIR_POP_R);
++		Emit2(EIR_OP_MULASS2, EmitPopVar(a, b), b);
++	}
++	else
++	if(Char2('/', '=')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Cond();
++		Emit(EIR_POP_R_TEMP);
++		EscIrValue a = EmitPushVar(Get());
++		Emit(EIR_PUSH_R_TEMP);
++		EscIrValue b = Get();
++		Emit(EIR_POP_R);
++		Emit2(EIR_OP_DIVASS2, EmitPopVar(a, b), b);
++	}
++	else
++	if(Char2('%', '=')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Cond();
++		Emit(EIR_POP_R_R1);
++	}
++}
++
++int EscCompiler::stack_level = 50;
++
++void EscCompiler::Exp()
++{
++	LTIMING("Exp");
++	Spaces();
++	stack_level--;
++	if(stack_level <= 0)
++		ThrowError("stack overflow");
++	Assign();
++	stack_level++;
++}
++
++EscIrValue EscCompiler::GetExpand() {
++	TODO
++	#if 0
++	if(Char( '!')) {
++		//Emit(EIR_PUSH_RSELF_EMPTY);
++		//String id = ReadId();
++			
++		Emit(EIR_PUSH_R_EMPTY);
++		//EscValue& v = global.GetPut(sub.ReadId());
++		//v = ReadLambda(sub);
++		EscIrValue a = ReadLambda();
++		Emit(EIR_POP_R);
++		return a;
++	}
++	else
++	if(sub.Char('?'))
++		cond = IsTrue(sub.GetExp());
++	else
++	if(sub.Char('/'))
++		cond = !cond;
++	else
++	if(sub.Char('.'))
++		cond = true;
++	else
++		v = sub.GetExp();
++	#endif
++	return EscIrValue();
++}
++
++EscIrValue EscCompiler::GetExp() {
++	Emit(EIR_PUSH_R_EMPTY);
++	Exp();
++	EscIrValue a = Get();
++	Emit(EIR_POP_R);
++	return a;
++}
++
++void EscCompiler::SkipTerm()
++{
++	if(IsEof())
++		ThrowError("unexpected end of file");
++	CParser::SkipTerm();
++	Spaces();
++}
++
++void EscCompiler::SkipExp()
++{
++	int level = 0;
++	for(;;) {
++		if(IsChar(';'))
++			return;
++		if(IsChar(')') && level == 0)
++			return;
++		if(Char(')'))
++			level--;
++		else
++		if(Char('('))
++			level++;
++		else
++			SkipTerm();
++		if(IsEof())
++			ThrowError("unexpected end of file");
++	}
++}
++
++void SkipBlock(CParser& p)
++{
++	int level = 1;
++	while(level > 0 && !p.IsEof()) {
++		if(p.Char('{')) level++;
++		else
++		if(p.Char('}')) level--;
++		else
++			p.SkipTerm();
++	}
++}
++
++EscIrValue  EscCompiler::PCond()
++{
++	PassChar('(');
++	EscIrValue c = IsTrue(GetExp());
++	PassChar(')');
++	return c;
++}
++
++void EscCompiler::FinishSwitch()
++{
++	for(;;) {
++		if(IsId("case") || IsId("default") || IsChar('}'))
++			break;
++		DoStatement();
++	}
++}
++
++void  EscCompiler::DoStatement()
++{
++	TestLimit();
++	if(Id("if")) {
++		EscIrValue cond = PCond();
++		EscIrValue exit1 = CreateLabel();
++		Emit2(EIR_JUMP_IF_FALSE, cond, exit1);
++		DoStatement();
++		if(Id("else")) {
++			EscIrValue exit2 = CreateLabel();
++			Emit1(EIR_JUMP, exit2);
++			EmitLabel(exit1);
++			DoStatement();
++			EmitLabel(exit2);
++		}
++		else
++			EmitLabel(exit1);
++	}
++	else
++	if(Id("do")) {
++		EscIrValue exit = CreateLabel();
++		EscIrValue cont = CreateLabel();
++		PushLoop(exit, cont);
++		EmitLabel(cont);
++		 {
++			DoStatement();
++		}
++		PassId("while");
++		EscIrValue cond = PCond();
++		PassChar(';');
++		Emit2(EIR_JUMP_IF_TRUE, cond, cont);
++		EmitLabel(exit);
++		PopLoop();
++	}
++	else
++	if(Id("while")) {
++		EscIrValue exit = CreateLabel();
++		EscIrValue cont = CreateLabel();
++		PushLoop(exit, cont);
++		{
++			EmitLabel(cont);
++			Emit2(EIR_JUMP_IF_FALSE, PCond(), exit);
++			DoStatement();
++		}
++		EmitLabel(exit);
++		PopLoop();
++	}
++	else
++	if(Id("for")) {
++		EscIrValue lbl_exit = CreateLabel();
++		EscIrValue lbl_first = CreateLabel();
++		EscIrValue lbl_post = CreateLabel();
++		EscIrValue lbl_cond = CreateLabel();
++		PushLoop(lbl_exit, lbl_post);
++		PassChar('(');
++		Emit(EIR_PUSH_R_EMPTY);
++		if(!IsChar(';'))
++			Exp();
++		{
++			Emit1(EIR_JUMP, lbl_first);
++			PassChar(';');
++			
++			// for conditional
++			EmitLabel(lbl_cond);
++			EscIrValue cond;
++			if(!IsChar(';')) {
++				cond = IsTrue(GetExp());
++				SkipExp();
++			}
++			PassChar(';');
++			Emit2(EIR_JUMP_IF_FALSE, cond, lbl_exit);
++			Emit1(EIR_JUMP, lbl_first);
++			
++			// for post op
++			EmitLabel(lbl_post);
++			if(!IsChar(')')) {
++				Emit(EIR_PUSH_R_EMPTY);
++				Exp();
++				Emit(EIR_POP_R);
++			}
++			PassChar(')');
++			Emit1(EIR_JUMP, lbl_cond);
++			
++			// for block statement
++			EmitLabel(lbl_first);
++			{
++				DoStatement();
++			}
++			
++			Emit1(EIR_JUMP, lbl_post);
++		}
++		EmitLabel(lbl_exit);
++		PopLoop();
++		Emit(EIR_POP_R);
++	}
++	else
++	if(Id("break")) {
++		if(!loop)
++			ThrowError("misplaced 'break'");
++		if (loop_stack.IsEmpty())
++			ThrowError("internal error: empty loop stack");
++		LoopStack& l = loop_stack.Top();
++		if (!l.exit.IsLabel())
++			ThrowError("trying to jump non-label");
++		Emit1(EIR_JUMP, l.exit);
++		PassChar(';');
++	}
++	else
++	if(Id("continue")) {
++		if(!loop)
++			ThrowError("misplaced 'continue'");
++		if (loop_stack.IsEmpty())
++			ThrowError("internal error: empty loop stack");
++		LoopStack& l = loop_stack.Top();
++		if (!l.repeat.IsLabel())
++			ThrowError("trying to jump non-label");
++		Emit1(EIR_JUMP, l.repeat);
++		PassChar(';');
++	}
++	else
++	if(Id("case"))
++		ThrowError("misplaced 'case'");
++	else
++	if(Id("default"))
++		ThrowError("misplaced 'default'");
++	else
++	if(Id("else"))
++		ThrowError("misplaced 'else'");
++	else
++	if(Id("return")) {
++		if(!Char(';')) {
++			//already: Emit1(R_ASSIGN_R0, GetExp());
++			GetExp();
++			PassChar(';');
++		}
++		else
++			Emit1(EIR_ASSIGN_R0, EscIrValue());
++		if (loop_stack.IsEmpty())
++			ThrowError("internal error: empty loop stack");
++		Emit1(EIR_JUMP, loop_stack[0].exit);
++	}
++	else
++	if(Id("switch")) {
++		PassChar('(');
++		EscIrValue a = GetExp();
++		PassChar(')');
++		PassChar('{');
++		EscIrValue exit = CreateLabel();
++		EscIrValue next_case = CreateLabel();
++		PushLoop(exit);
++		while(!Char('}')) {
++			if(Id("case")) {
++				a = EmitPushVar(a);
++				EscIrValue b = GetExp();
++				PassChar(':');
++				a = EmitPopVar(a, b);
++				Emit3(EIR_JUMP_IF_INEQ, a, b, next_case);
++				FinishSwitch();
++				EmitLabel(next_case);
++			}
++			else
++			if(Id("default")) {
++				PassChar(':');
++				FinishSwitch();
++			}
++			else
++				ThrowError("Unexpected statement in switch block");
++		}
++		EmitLabel(exit);
++		PopLoop();
++	}
++	else
++	if(Char('#')) {
++		TODO
++		
++	}
++	else
++	if(Char('{')) {
++		while(!Char('}'))
++			DoStatement();
++	}
++	else
++	if(!Char(';')) {
++		Emit(EIR_PUSH_R_EMPTY);
++		Exp();
++		Emit(EIR_POP_R);
++		PassChar(';');
++	}
++}
++
++void EscCompiler::Run() {
++	loop = 0;
++	fail = 0;
++	
++	ASSERT(loop_stack.IsEmpty());
++	EscIrValue exit = CreateLabel();
++	PushLoop(exit);
++	
++	while(!IsEof() && !fail)
++		DoStatement();
++	
++	EmitLabel(exit);
++	PopLoop();
++}
++
++void EscCompiler::SwapIR(Vector<IR>& ir) {
++	Swap(ir, this->ir);
++}
++
++void EscCompiler::WriteLambda(EscLambda& l) {
++	Swap(l.ir, ir);
++	l.compiled = true;
++}
++
++void EscCompiler::Emit_(IrCode x, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = x;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++}
++
++void EscCompiler::Emit1_(IrCode x, EscIrValue a, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = x;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = a;
++}
++
++void EscCompiler::Emit2_(IrCode x, EscIrValue a, EscIrValue b, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = x;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = a;
++	ir.arg[1] = b;
++}
++
++void EscCompiler::Emit3_(IrCode x, EscIrValue a, EscIrValue b, EscIrValue c, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = x;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = a;
++	ir.arg[1] = b;
++	ir.arg[2] = c;
++}
++
++void EscCompiler::EmitLabel_(EscIrValue l, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = EIR_LABEL;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = l;
++}
++
++EscIrValue EscCompiler::EmitSelfLambdaCheck(String id, EscIrValue& tmp, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = EIR_SELF_LAMBDA_CHECK;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = id;
++	tmp.SetRegisterValue(1);
++	EscIrValue dst;
++	dst.SetRegisterValue(0);
++	return dst;
++}
++
++EscIrValue EscCompiler::EmitGlobalLambdaCheck(String id, EscIrValue& tmp, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = EIR_GLOBAL_LAMBDA_CHECK;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = id;
++	tmp.SetRegisterValue(1);
++	EscIrValue dst;
++	dst.SetRegisterValue(0);
++	return dst;
++}
++
++EscIrValue EscCompiler::EmitSelfLvalCheck(const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = EIR_RSELF_LVAL_CHECK;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	EscIrValue dst;
++	dst.SetRegisterValue(0);
++	return dst;
++}
++
++EscIrValue EscCompiler::EmitPushVar_(const EscIrValue& v, const char* file, int line) {
++	IR& ir = this->ir.Add();
++	ir.code = EIR_PUSH_VAR;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0] = v;
++	EscIrValue dst;
++	dst.SetVarStackValue(0);
++	return dst;
++}
++
++EscIrValue EscCompiler::EmitPopVar_(const EscIrValue& v, int reg, const char* file, int line) {
++	ASSERT(v.IsVarStackValue(0));
++	IR& ir = this->ir.Add();
++	ir.code = EIR_POP_VAR;
++	ir.file = file;
++	ir.line = line;
++	ir.codepos = GetPos();
++	ir.arg[0].SetRegisterValue(reg);
++	EscIrValue dst;
++	dst.SetRegisterValue(reg);
++	return dst;
++}
++
++EscIrValue EscCompiler::EmitPopVar_(const EscIrValue& v, const EscIrValue& avoid0, const char* file, int line) {
++	ASSERT(v.IsVarStackValue(0));
++	for(int i = 0; i < EscIrValue::REG_COUNT; i++) {
++		if (avoid0.IsRegister(i))
++			continue;
++		IR& ir = this->ir.Add();
++		ir.code = EIR_POP_VAR;
++		ir.file = file;
++		ir.line = line;
++		ir.codepos = GetPos();
++		ir.arg[0] = i;
++		EscIrValue dst;
++		dst.SetRegisterValue(i);
++		return dst;
++	}
++	
++	OnError("All registers in use");
++	return EscIrValue();
++}
++
++EscIrValue EscCompiler::CreateLabel() {
++	return EscIrValue().SetLabel(lbl_counter++);
++}
++
++void EscCompiler::PushLoop(EscIrValue exit) {
++	LoopStack& l = loop_stack.Add();
++	l.exit = exit;
++	loop++;
++}
++
++void EscCompiler::PushLoop(EscIrValue exit, EscIrValue repeat) {
++	LoopStack& l = loop_stack.Add();
++	l.exit = exit;
++	l.repeat = repeat;
++	loop++;
++}
++
++void EscCompiler::CreateSwitchDefault() {
++	TODO
++}
++
++void EscCompiler::PopLoop() {
++	loop_stack.Remove(loop_stack.GetCount()-1);
++	loop--;
++}
++
++EscIrValue EscCompiler::IsTrue(const EscIrValue& v) {
++	Emit1(EIR_R_ISTRUE, v);
++	EscIrValue r;
++	r.SetRegisterValue(0);
++	return r;
++}
++
++void EscCompiler::OnError(String msg) {
++	fail = true;
++	LOG("EscCompiler::OnError: " << msg);
++	return;
++}
++
++}
++
++#endif
+diff -ruN a/Bytecode.h b/Bytecode.h
+--- a/Bytecode.h	1970-01-01 02:00:00.000000000 +0200
++++ b/Bytecode.h	2026-12-12 17:16:49.598590072 +0200
+@@ -0,0 +1,311 @@
++#ifndef _Esc_Bytecode_h_
++#define _Esc_Bytecode_h_
++
++#undef Yield
++
++struct VmState {
++	static const int REG_COUNT = EscIrValue::REG_COUNT;
++	
++	
++	struct SRVal : Moveable<SRVal> {
++		EscValue *lval;
++		EscValue  rval;
++		EscValue  sbs;
++
++		SRVal()                    { lval = NULL; }
++		SRVal(const EscValue& v)    { lval = NULL; rval = v; }
++		SRVal(double n)            { lval = NULL; rval = n; }
++		SRVal(int64 n)             { lval = NULL; rval = n; }
++		SRVal(uint64 n)            { lval = NULL; rval = (int64)n; }
++		SRVal(bool n)              { lval = NULL; rval = (int64)n; }
++		
++		void operator=(const EscValue& v)    { lval = NULL; rval = v; sbs = EscValue();}
++		void operator=(double n)            { lval = NULL; rval = n; sbs = EscValue();}
++		void operator=(int64 n)             { lval = NULL; rval = n; sbs = EscValue();}
++		void operator=(uint64 n)            { lval = NULL; rval = (int64)n; sbs = EscValue();}
++		void operator=(bool n)              { lval = NULL; rval = (int64)n; sbs = EscValue();}
++		void operator=(const SRVal& v)		{ lval = v.lval; rval = v.rval; sbs = v.sbs; }
++	};
++	
++	Array<SRVal> r_stack;
++	Array<SRVal> temp_stack;
++	Vector<SRVal> rself_stack;
++	Array<EscValue> var_stack;
++	Array<EscValue> self_stack;
++	Array<Array<SRVal>> argvec_stack;
++	EscValue regs[REG_COUNT];
++	int pc = 0;
++	int max_pc = 0;
++	
++};
++
++struct EscCompiler : public CParser {
++	
++protected:
++	struct LoopStack : Moveable<LoopStack> {
++		EscIrValue repeat, exit;
++		
++	};
++	
++	Vector<IR> ir;
++	Vector<LoopStack> loop_stack;
++	int lbl_counter = 0;
++	
++	
++	void		Emit_(IrCode x, const char* file, int line);
++	void		Emit1_(IrCode x, EscIrValue a, const char* file, int line);
++	void		Emit2_(IrCode x, EscIrValue a, EscIrValue b, const char* file, int line);
++	void		Emit3_(IrCode x, EscIrValue a, EscIrValue b, EscIrValue c, const char* file, int line);
++	void		EmitLabel_(EscIrValue l, const char* file, int line);
++	EscIrValue		EmitPushVar_(const EscIrValue& v, const char* file, int line);
++	EscIrValue		EmitPopVar_(const EscIrValue& v, int reg, const char* file, int line);
++	EscIrValue		EmitPopVar_(const EscIrValue& v, const EscIrValue& avoid0, const char* file, int line);
++	EscIrValue		EmitSelfLambdaCheck(String id, EscIrValue& tmp, const char* file, int line);
++	EscIrValue		EmitGlobalLambdaCheck(String id, EscIrValue& tmp, const char* file, int line);
++	EscIrValue		EmitSelfLvalCheck(const char* file, int line);
++	
++	EscIrValue CreateLabel();
++	void PushLoop(EscIrValue exit);
++	void PushLoop(EscIrValue exit, EscIrValue repeat);
++	void CreateSwitchDefault();
++	void PopLoop();
++	
++	void OnError(String msg);
++	
++public:
++	
++	int			r_stack_level;
++	int			loop;
++	bool		fail = false;
++	
++	static int stack_level;
++	
++	void		OutOfMemory();
++	
++	void		TestLimit();
++	double      DoCompare(const EscValue& a, const EscValue& b, const char *op);
++	void		DoCompare(const EscIrValue& a, const EscIrValue& b, const char *op);
++	void		DoCompare(const char *op);
++	String		ReadName();
++	EscIrValue		IsTrue(const EscIrValue& v);
++	
++	EscIrValue		Get();
++	void		Assign(const EscIrValue& src);
++
++	EscIrValue		GetExpand();
++	EscIrValue		GetExp();
++	
++
++	void  Subscript(String id);
++	void  Subscript();
++	void  Term();
++	void  Unary();
++	void  Mul();
++	void  Add();
++	void  Shift();
++	void  Compare();
++	void  Equal();
++	void  BinAnd();
++	void  BinXor();
++	void  BinOr();
++	void  And();
++	void  Or();
++	void  Cond();
++	void  Assign();
++	void  Exp();
++
++	void  SkipTerm();
++	void  SkipExp();
++	EscIrValue  PCond();
++	void  FinishSwitch();
++	void  DoStatement();
++
++	void  Run();
++	void  WriteLambda(EscLambda& l);
++	void  SwapIR(Vector<IR>& ir);
++
++	EscCompiler(const char *s, const String& fn, int line = 1)
++	: CParser(s, fn, line)
++	{ r_stack_level = stack_level;}
++	~EscCompiler() { stack_level = r_stack_level; }
++};
++
++struct IrVM {
++	static const int REG_COUNT = 5;
++	using SRVal = VmState::SRVal;
++	
++	Esc&					esc;
++	IrVM*					parent = 0;
++	VmState*				s;
++	VmState					state;
++	RunningFlagSingle		flag;
++	int64&					op_limit;
++	Vector<int>				lbl_pos;
++	VectorMap<String, int>	lbl_names;
++	bool					fail = 0;
++	EscLambda*				fn = 0;
++	EscLambda*				call_fn = 0;
++	SRVal*					call_self = 0;
++	Array<SRVal>*			call_arg = 0;
++	String					call_id;
++	bool					is_calling = 0;
++	bool					is_subcall = 0;
++	bool					is_sleeping = 0;
++	bool					run_ins_again = 0;
++	Array<EscValue>			argvar;
++	String					return_argname;
++	
++	ArrayMap<String, EscValue>&	global;
++	ArrayMap<String, EscValue>&	var;
++	const Vector<IR>&			ir;
++	
++	IrVM(Esc* esc, ArrayMap<String, EscValue>& g, ArrayMap<String, EscValue>& v, int64& op_limit, const Vector<IR>& ir)
++		: esc(*esc), op_limit(op_limit), global(g), var(v), ir(ir)
++		{s = &state;}
++	
++	int		InitLambdaExecution(EscLambda& l, IrVM& parent);
++	EscValue	ExecuteLambda(const String& id, EscValue& lambda, SRVal& self, Array<SRVal>& arg);
++	void	ExecuteInstruction(const IR& ir);
++	void	ExecuteEscape();
++	void	SetReturnArg(IrVM& vm, String arg);
++	void	InitSubcall();
++	void	FinishSubcall();
++	void	FinishArgument();
++	bool	Execute();
++	bool	RefreshLabels(const Vector<IR>& ir);
++	void	Get();
++	void    Get(const SRVal& r, EscValue& v);
++	void    GetSbs(const SRVal& r, EscValue& v);
++	bool	IsRunning() const {return flag.IsRunning();}
++	void	SetNotRunning() {flag.SetNotRunning();}
++	void	OnError(String msg);
++	void	ThrowError(String msg);
++	void	TestLimit();
++	void	AddAssign1(SRVal& r, const EscValue& a, const EscValue& b);
++	void	AddAssign2(SRVal& r, const EscValue& a, const EscValue& b);
++	void	OutOfMemory();
++	void	WriteRegister(const EscIrValue& reg, const EscValue& v);
++	EscValue	ReadVar(const EscIrValue& v);
++	void	Jump(const EscIrValue& v);
++	void	Assign(const SRVal& val, const EscValue& src);
++	void	Assign(EscValue& val, const Vector<EscValue>& sbs, int si, const EscValue& src);
++	double	DoCompare(const EscValue& a, const EscValue& b, const char *op);
++	EscValue	MulArray(EscValue array, EscValue times);
++	void	BeginExecutingLambda(const String& id, EscValue& lambda, SRVal& self, Array<SRVal>& arg);
++	void	Yield();
++	
++	double	Number(const EscValue& a, const char *oper);
++	int64	Int(const EscValue& a, const char *oper);
++	double	Number(const SRVal& a, const char *oper);
++	int64	Int(const SRVal& a, const char *oper);
++	String	Lims(const String& s) const;
++	
++	EscValue&	Self();
++	
++	Event<ProcMsg&> WhenMsg;
++	
++};
++
++struct Esc {
++	ArrayMap<String, EscValue>& global;
++	int64& oplimit;
++	RunningFlagSingle flag;
++	
++	typedef enum {
++		EVALX,
++		SUBCALL,
++		LAMBDA,
++		STRING,
++		FN_NAME,
++		FN_EXPAND,
++	} CallType;
++		
++	struct Call {
++		CallType type;
++		One<IrVM> vm;
++		IrVM* parent = 0;
++		int parent_arg_i = -1;
++		EscLambda* l = 0;
++		EscLambda* scope_l = 0;
++		EscValue lambda;
++		String fn, code;
++		int line = 0;
++		bool get_exp = false;
++		EscIrValue out_var;
++		Vector<IR> tmp_ir;
++		ArrayMap<String, EscValue> var;
++	};
++		
++	Array<Call> calls;
++	EscValue self;
++	
++protected:
++	friend struct IrVM;
++	
++	bool fail = false;
++	bool sleep = false;
++	bool spinning_sleep = false;
++	double sleep_s = 0;
++	TimeStop ts;
++	int code_len = 0;
++	
++public:
++	Esc(ArrayMap<String, EscValue>& global, const char *s, int64& oplimit,
++	    const String& fn, int line = 1)
++		: global(global), oplimit(oplimit) {
++	    Call& c = calls.Add();
++	    c.type = STRING;
++	    c.fn = fn;
++	    c.code = s;
++	    c.line = line;
++	}
++	
++	Esc(ArrayMap<String, EscValue>& global, int64& oplimit, EscLambda& l)
++		: global(global), oplimit(oplimit) {
++	    Call& c = calls.Add();
++	    c.type = LAMBDA;
++	    c.l = &l;
++	}
++	
++	void		Compile();
++	void		CompileCall(Call& c);
++	void		Run();
++	bool		RunExpand(String& out);
++	void		Stop();
++	double		Number(const EscValue& a, const char *oper);
++	int64		Int(const EscValue& a, const char *oper);
++	
++	EscValue&	VarGetAdd(const EscValue& key);
++	EscValue		GetExp();
++	void		OnError(String s);
++	void		SleepSpinning(int ms);
++	void		SleepReleasing(int ms);
++	void		SleepInfiniteReleasing();
++	void		StopSleep();
++	
++	bool		IsRunning() const;
++	bool		IsSleepExit() const;
++	bool		IsSleepFinished() const;
++	bool		CheckSleepFinished();
++	IrVM&		GetVM();
++	int			GetCodeLength() const;
++	
++	ArrayMap<String, EscValue>& Var();
++	EscValue& Self();
++	const Array<Call>& Calls();
++	
++	void		SetFailed();
++	bool		IsFailed() const;
++	
++	void		ThrowError(const char *s);
++	void		ThrowError()                       { ThrowError(""); }
++
++	EscValue return_value;
++	
++	Event<ProcMsg&> WhenMsg;
++	
++};
++
++void Compile(ArrayMap<String, EscValue>& global, EscValue *self, EscValue& lambda);
++
++#endif
+diff -ruN a/EscArray.cpp b/EscArray.cpp
+--- a/EscArray.cpp	2026-12-12 17:16:49.596891014 +0200
++++ b/EscArray.cpp	2026-12-12 17:16:49.598179192 +0200
+@@ -29,6 +29,15 @@
+ 	return t;
+ }
+ 
++EscValue EscValue::ArrayGetDef(int i, EscValue def) const
++{
++	LTIMING("ArrayGetDef");
++	const Vector<EscValue>& sa = GetArray();
++	if (i >= 0 && i < sa.GetCount())
++		return sa[i];
++	return def;
++}
++
+ void EscValue::SetEmptyArray()
+ {
+ 	Free();
+@@ -42,6 +51,21 @@
+ 	CloneArray().At(i) = val;
+ }
+ 
++void EscValue::ArrayRemoveValue(EscValue val)
++{
++	LTIMING("ArrayRemoveValue");
++	if (array) {
++		Vector<int> rmlist;
++		for(int i = 0; i < array->array.GetCount(); i++)
++			if (array->array[i] == val)
++				rmlist << i;
++		if (!rmlist.IsEmpty()) {
++			auto& arr = CloneArray();
++			arr.Remove(rmlist);
++		}
++	}
++}
++
+ void EscValue::ArrayAdd(EscValue val)
+ {
+ 	LTIMING("ArrayAdd");
+diff -ruN a/Esc.cpp b/Esc.cpp
+--- a/Esc.cpp	2026-12-12 17:16:49.596803779 +0200
++++ b/Esc.cpp	2026-12-12 17:16:49.598078911 +0200
+@@ -1,5 +1,7 @@
+ #include <Esc/Esc.h>
+ 
++#if !USE_ESC_BYTECODE
++
+ 
+ namespace Upp {
+ 
+@@ -1238,3 +1240,5 @@
+ }
+ 
+ }
++
++#endif
+diff -ruN a/Esc.h b/Esc.h
+--- a/Esc.h	2026-12-12 17:16:49.596837723 +0200
++++ b/Esc.h	2026-12-12 17:16:49.598118116 +0200
+@@ -3,6 +3,13 @@
+ 
+ #include <Core/Core.h>
+ 
++// Esc engine selection. Default: tree-walking interpreter (upstream).
++// Define flagESC_IR (mainconfig of the application) to use the IR bytecode VM.
++#ifdef flagESC_IR
++	#define USE_ESC_BYTECODE 1
++#else
++	#define USE_ESC_BYTECODE 0
++#endif
+ 
+ namespace Upp {
+ 
+@@ -60,11 +67,14 @@
+ 	const Vector<EscValue>& GetArray() const;
+ 	EscValue                ArrayGet(int i) const;
+ 	EscValue                ArrayGet(int i, int n) const;
++	EscValue                ArrayGetDef(int i, EscValue def) const;
+ 	void                    ArraySet(int i, EscValue val);
++	void                    ArrayRemoveValue(EscValue val);
+ 	void                    Replace(int i, int n, EscValue a);
+ 	void                    SetEmptyArray();
+ 	void                    ArrayAdd(EscValue val);
+ 	void                    Append(EscValue a);
++	bool                    IsStringLike() const;
+ 
+ 	operator WString() const;
+ 	operator String() const                     { return operator WString().ToString(); }
+@@ -75,12 +85,16 @@
+ 
+ 	bool                                 IsMap() const         { return type == ESC_MAP; }
+ 	const VectorMap<EscValue, EscValue>& GetMap() const;
++#if USE_ESC_BYTECODE
++	VectorMap<EscValue, EscValue>&       AsMap();
++#endif
+ 	EscValue                             MapGet(EscValue key) const;
+ 	void                                 MapSet(EscValue key, EscValue value);
+ 	void                                 SetEmptyMap();
+ 
+ 	bool                                 IsLambda() const     { return type == ESC_LAMBDA; }
+ 	const EscLambda&                     GetLambda() const;
++	EscLambda&                           GetLambdaRW() const;
+ 	EscLambda&                           CreateLambda();
+ 
+ 
+@@ -97,6 +111,14 @@
+ 	hash_t   GetHashValue() const;
+ 	bool     operator==(const EscValue& a) const;
+ 	bool     operator!=(const EscValue& a) const              { return !(*this == a); }
++#if USE_ESC_BYTECODE
++	EscValue operator()(EscValue key) const;
++	EscValue operator()(EscValue key, EscValue def) const;
++	EscValue operator[](EscValue key) const;
++	operator int() const                 { return IsInt() ? GetInt() : INT_MIN; }
++	operator double() const              { return IsNumber() ? GetNumber() : 0; }
++	operator bool() const                { return !IsVoid(); }
++#endif
+ 
+ 	String ToString(int maxlen = INT_MAX, int indent_step = 4, bool hex = false, int indent = 0) const;
+ 
+@@ -151,6 +173,40 @@
+ 	return GetMap().Get(key, EscValue());
+ }
+ 
++#if USE_ESC_BYTECODE
++inline
++VectorMap<EscValue, EscValue>& EscValue::AsMap()
++{
++	if (!IsMap())
++		SetEmptyMap();
++	return map->map;
++}
++
++inline
++EscValue EscValue::operator()(EscValue key) const
++{
++	if (IsMap())
++		return map->map.Get(key, EscValue());
++	return EscValue();
++}
++
++inline
++EscValue EscValue::operator()(EscValue key, EscValue def) const
++{
++	if (IsMap())
++		return map->map.Get(key, def);
++	return def;
++}
++
++inline
++EscValue EscValue::operator[](EscValue key) const
++{
++	if (IsArray())
++		return array->array.Get(key, EscValue());
++	return EscValue();
++}
++#endif
++
+ struct EscHandle {
+ 	Atomic   refcount;
+ 
+@@ -161,6 +217,10 @@
+ 	virtual ~EscHandle()       {}
+ };
+ 
++#if USE_ESC_BYTECODE
++#include "IR.h"
++#endif
++
+ class EscLambda {
+ 	Atomic   refcount;
+ 
+@@ -182,6 +242,10 @@
+ 	bool                  varargs;
+ 	String                filename;
+ 	int                   line;
++#if USE_ESC_BYTECODE
++	bool                  compiled = false;
++	Vector<IR>            ir;
++#endif
+ 
+ private:
+ 	EscLambda(const EscLambda&);
+@@ -200,6 +264,10 @@
+ EscValue ReadLambda(CParser& p, bool args = true, const char *alt_args = nullptr);
+ EscValue ReadLambda(const char *s);
+ 
++#if USE_ESC_BYTECODE
++#include "Bytecode.h"
++#else
++
+ struct Esc : public CParser {
+ 	struct SRVal : Moveable<SRVal> {
+ 		EscValue *lval;
+@@ -287,10 +355,17 @@
+ 	~Esc() { stack_level = r_stack_level; }
+ };
+ 
++#endif
++
+ struct EscEscape {
+-	Esc&              esc;
++#if USE_ESC_BYTECODE
++	using Vm = IrVM;
++#else
++	using Vm = Esc;
++#endif
++	Vm&               esc;
+ 	EscValue          self;
+-	Array<EscValue>& arg;
++	Array<EscValue>&  arg;
+ 	EscValue          ret_val;
+ 	String            id;
+ 
+@@ -310,10 +385,12 @@
+ 	double       Number(int i);
+ 	int          Int(int i);
+ 
+-	EscEscape(Esc& esc, EscValue self, Array<EscValue>& arg)
++	EscEscape(Vm& esc, EscValue self, Array<EscValue>& arg)
+ 	  : esc(esc), self(self), arg(arg) {}
+ };
+ 
++using EscGlobal = ArrayMap<String, EscValue>;
++
+ void Escape(ArrayMap<String, EscValue>& globals, const char *function, void (*escape)(EscEscape& e));
+ 
+ inline // resolve overloading with Function...
+diff -ruN a/EscRun.cpp b/EscRun.cpp
+--- a/EscRun.cpp	2026-12-12 17:16:49.596936411 +0200
++++ b/EscRun.cpp	2026-12-12 17:16:49.598234326 +0200
+@@ -174,6 +174,8 @@
+ 	}
+ }
+ 
++#if !USE_ESC_BYTECODE
++
+ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
+                  const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit)
+ {
+@@ -199,6 +201,8 @@
+ 	return ret;
+ }
+ 
++#endif
++
+ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
+                  const char *name, Vector<EscValue>& arg, int64 op_limit)
+ {
+@@ -220,6 +224,8 @@
+ 	return EscValue();
+ }
+ 
++#if !USE_ESC_BYTECODE
++
+ EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
+ {
+ 	Esc sub(global, expression, oplimit, "", 0);
+@@ -232,6 +238,8 @@
+ 	return v;
+ }
+ 
++#endif
++
+ EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit)
+ {
+ 	return Evaluatexl(expression, global, oplimit);
+@@ -246,6 +254,8 @@
+ 	return EscValue();
+ }
+ 
++#if !USE_ESC_BYTECODE
++
+ String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
+                 int64 oplimit, String (*format)(const Value& v))
+ {
+@@ -300,4 +310,6 @@
+ 	return out;
+ }
+ 
++#endif
++
+ }
+diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
+--- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
++++ b/EscRunIR.cpp	2026-12-12 17:16:49.598671647 +0200
+@@ -0,0 +1,84 @@
++#include "Esc.h"
++
++#if USE_ESC_BYTECODE
++
++// IR bytecode engine entry points (flagESC_IR). The tree-walking counterparts
++// live in EscRun.cpp and are compiled only when USE_ESC_BYTECODE is 0.
++
++namespace Upp {
++
++EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++                 const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit)
++{
++	const EscLambda& l = lambda.GetLambda();
++	if(arg.GetCount() != l.arg.GetCount()) {
++		String argnames;
++		for(int i = 0; i < l.arg.GetCount(); i++)
++			argnames << (i ? ", " : "") << l.arg[i];
++		throw CParser::Error(Format("invalid number of arguments (%d passed, expected: %s)", arg.GetCount(), argnames));
++	}
++	EscValue ret;
++	{
++		Esc sub(global, op_limit, lambda.GetLambdaRW());
++		EscValue& sub_self = sub.Self();
++		if(self)
++			sub_self = *self;
++		for(int i = 0; i < l.arg.GetCount(); i++)
++			sub.VarGetAdd(l.arg[i]) = arg[i];
++		for(;;) {
++			sub.Run();
++			if(!sub.IsSleepExit())
++				break;
++			while(!sub.CheckSleepFinished())
++				Sleep(1);
++		}
++		if(self)
++			*self = sub_self;
++		ret = sub.return_value;
++	}
++	return ret;
++}
++
++EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
++{
++	Esc sub(global, expression, oplimit, "", 0);
++	{
++		ArrayMap<String, EscValue>& var = sub.Var();
++		for(int i = 0; i < global.GetCount(); i++)
++			var.Add(global.GetKey(i), global[i]);
++	}
++	EscValue v;
++	v = sub.GetExp();
++	if(sub.Calls().GetCount()) {
++		ArrayMap<String, EscValue>& var = sub.Var();
++		for(int i = 0; i < var.GetCount(); i++)
++			global.GetAdd(var.GetKey(i)) = var[i];
++	}
++	return v;
++}
++
++// Template expansion (<: ... :>) is not implemented by the IR VM yet
++// (Esc::RunExpand is a stub). Each <: ... :> section is reported in place
++// instead of being evaluated, so callers see a visible error marker.
++String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
++                int64 oplimit, String (*format)(const Value& v))
++{
++	String out;
++	const char *term = doc;
++	while(*term) {
++		if(term[0] == '<' && term[1] == ':') {
++			const char *end = strstr(term + 2, ":>");
++			out << "(#ERROR: Expand is not supported by the IR engine#)";
++			if(!end)
++				break;
++			term = end + 2;
++		}
++		else
++			out.Cat(*term++);
++	}
++	return out;
++}
++
++}
++
++#endif
+diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
+--- a/EscStdLib.cpp	2026-12-12 17:16:49.596960917 +0200
++++ b/EscStdLib.cpp	2026-12-12 17:16:49.598265165 +0200
+@@ -91,7 +91,7 @@
+ }
+ 
+ struct EscCmp {
+-	Esc *esc;
++	EscEscape::Vm *esc;
+ 	bool operator()(const EscValue& a, const EscValue& b) const {
+ 		return esc->DoCompare(a, b, "< (sort)") < 0;
+ 	}
+diff -ruN a/Esc.upp b/Esc.upp
+--- a/Esc.upp	2026-12-12 17:16:49.596867720 +0200
++++ b/Esc.upp	2026-12-12 17:16:49.598151760 +0200
+@@ -12,6 +12,12 @@
+ 	EscRun.cpp,
+ 	EscStdLib.cpp,
+ 	Value.cpp,
++	EscRunIR.cpp,
++	IR.h,
++	IrList.inl,
++	Bytecode.h,
++	Bytecode.cpp,
++	IrVM.cpp,
+ 	Info readonly separator,
+ 	srcdoc.tpp,
+ 	Copying;
+diff -ruN a/EscValue.cpp b/EscValue.cpp
+--- a/EscValue.cpp	2026-12-12 17:16:49.596985734 +0200
++++ b/EscValue.cpp	2026-12-12 17:16:49.598295272 +0200
+@@ -90,6 +90,12 @@
+ 	return *lambda;
+ }
+ 
++EscLambda& EscValue::GetLambdaRW() const
++{
++	ASSERT(IsLambda());
++	return *lambda;
++}
++
+ int EscValue::GetCount() const
+ {
+ 	switch(type) {
+@@ -344,6 +350,19 @@
+ 	return IsInt() ? (int)GetInt64() : 0;
+ }
+ 
++bool EscValue::IsStringLike() const
++{
++	if (type != ESC_ARRAY)
++		return false;
++	const Vector<EscValue>& a = GetArray();
++	if (a.IsEmpty())
++		return false;
++	for(const auto& v : a)
++		if(!v.IsInt())
++			return false;
++	return true;
++}
++
+ bool IsTrue(const EscValue& a)
+ {
+ 	if(a.IsNumber())
+diff -ruN a/IR.h b/IR.h
+--- a/IR.h	1970-01-01 02:00:00.000000000 +0200
++++ b/IR.h	2026-12-12 17:16:49.598742572 +0200
+@@ -0,0 +1,110 @@
++#ifndef _Esc_IR_h_
++#define _Esc_IR_h_
++
++typedef enum {
++	#define IR(x) EIR_##x,
++	#include "IrList.inl"
++	#undef IR
++} IrCode;
++
++struct VmState;
++
++struct EscIrValue {
++	static int total;
++	static int GetTotalCount();
++	static int GetMaxTotalCount();
++	
++	typedef enum {
++		V_VOID,
++		V_REG,
++		V_CSTRING,
++		V_STRING,
++		V_WSTRING,
++		V_INT32,
++		V_INT64,
++		V_UINT64,
++		V_DOUBLE,
++		V_HIVAL,
++		V_MAP,
++		V_ARRAY,
++		V_LABEL_INT,
++		V_LABEL_STR,
++		V_VARSTACK,
++	} Type;
++	
++	static const int REG_COUNT = 5;
++	
++	Type type;
++	const char* str;
++	String s;
++	WString ws;
++	int i32;
++	union {
++		int64 i64;
++		uint64 u64;
++		double d;
++	};
++	EscValue hv;
++	ArrayMap<String, EscIrValue> map;
++	Array<EscIrValue> array;
++	
++	
++	EscIrValue();
++	EscIrValue(const EscIrValue& v);
++	EscIrValue(const char* s);
++	EscIrValue(String s);
++	EscIrValue(WString s);
++	EscIrValue(int i);
++	EscIrValue(int64 i);
++	EscIrValue(uint64 i);
++	EscIrValue(double d);
++	EscIrValue(const EscValue& v);
++	
++	
++	EscIrValue& operator=(const EscIrValue& v);
++	
++	
++	void Clear();
++	void SetEmptyMap();
++	void SetEmptyArray();
++	void MapSet(const EscIrValue& key, const EscIrValue& value);
++	void ArrayAdd(const EscIrValue& value);
++	EscIrValue& SetRegisterValue(int r);
++	EscIrValue& SetLabel(int i);
++	EscIrValue& SetLabel(String s);
++	EscIrValue& SetVarStackValue(int offset);
++	bool IsVoid() const;
++	bool IsMap() const;
++	bool IsArray() const;
++	bool IsInt() const;
++	bool IsAnyString() const;
++	bool IsVarStackValue(int offset) const;
++	bool IsRegister(int reg) const;
++	bool IsRegister() const;
++	bool IsLabel() const;
++	String GetString() const;
++	int GetCount() const;
++	String GetTypeString() const;
++	String GetTextValue() const;
++	String ToString() const;
++	EscValue AsEscValue(VmState& s) const;
++	
++	const VectorMap<EscIrValue, EscIrValue>& GetMap() const;
++	
++};
++
++struct IR : Moveable<IR> {
++	IrCode code;
++	EscIrValue arg[3];
++	String label;
++	const char* file;
++	int line;
++	CParser::Pos codepos;
++	
++	
++	String GetCodeString() const;
++	String ToString() const;
++	
++};
++
++#endif
+diff -ruN a/IrList.inl b/IrList.inl
+--- a/IrList.inl	1970-01-01 02:00:00.000000000 +0200
++++ b/IrList.inl	2026-12-12 17:16:49.598561258 +0200
+@@ -0,0 +1,105 @@
++IR(LABEL)
++
++//IR(SCOPE_PUSH)
++
++IR(PUSH_R_EMPTY)
++//IR(PUSH_R_SELF)
++IR(PUSH_R_RSELF)
++//IR(PUSH_R_POP_SELF)
++IR(PUSH_R_TEMP)
++IR(POP_R)
++IR(POP_R_TEMP)
++IR(POP_R_R1)
++IR(POP_R_RSELF)
++IR(POP_R_ARGVEC_ADD)
++
++IR(PUSH_RSELF_EMPTY)
++//IR(POP_RSELF)
++IR(POP_RSELF)
++
++//IR(PUSH_SELF)
++//IR(PUSH_SELF_EMPTYMAP)
++IR(POP_SELF_R1)
++
++IR(R_GET)
++IR(R_MAPSET)
++IR(R_ARRAYADD)
++IR(R_SBS_RESET)
++IR(R_SBS_ARRAYADD_EMPTY)
++IR(R_SBS_ARRAYADD_1)
++IR(R_SBS_ARRAYADD_1_ARRAY1)
++IR(R_SBS_ARRAYADD_1_ARRAY2)
++IR(R_SBS_ARRAYADD_1_ARRAY3)
++
++IR(ARGVEC_PUSH_NEW)
++IR(ARGVEC_POP)
++
++IR(EXECUTE_LAMBDA)
++
++IR(JUMP)
++IR(JUMP_IF_FALSE)
++IR(JUMP_IF_TRUE)
++IR(JUMP_IF_EQ)
++IR(JUMP_IF_INEQ)
++
++IR(OP_EQ)
++IR(OP_INEQ)
++IR(OP_INEQ_RSELF)
++IR(OP_NEGATIVE)
++IR(OP_POSITIVE)
++IR(OP_NOT)
++IR(OP_NEGATE)
++IR(OP_PREINC)
++IR(OP_PREDEC)
++IR(OP_POSTINC)
++IR(OP_POSTDEC)
++IR(OP_MULARRAY)
++IR(OP_LSHF)
++IR(OP_RSHF)
++IR(OP_CMP)
++IR(OP_CMP_RESULT)
++IR(OP_ADDASS1)
++IR(OP_SUBASS1)
++IR(OP_DIVASS1)
++IR(OP_MODASS1)
++IR(OP_ANDASS1)
++IR(OP_ORASS1)
++IR(OP_ADDASS2)
++IR(OP_SUBASS2)
++IR(OP_MULASS2)
++IR(OP_DIVASS2)
++
++//IR(MOVE_TO)
++IR(PUSH_VAR)
++IR(POP_VAR)
++
++IR(ASSIGN_R0)
++IR(ASSIGN_R)
++IR(ASSIGN_R_VOID)
++IR(ASSIGN_R_RSELF)
++IR(ASSIGN_R_LVAL_VALUE)
++IR(ASSIGN_R_BWAND)
++IR(ASSIGN_R_BWXOR)
++IR(ASSIGN_R_BWOR)
++//IR(ASSIGN_R_R1)
++IR(ASSIGN_R_EMPTYMAP)
++IR(ASSIGN_R_EMPTYARRAY)
++IR(ASSIGN_R_GLOBALIDX)
++
++IR(ASSIGN_R1_SELF)
++
++IR(ASSIGN_RSELF_R)
++//IR(ASSIGN_SELF_R)
++IR(ASSIGN_RSELF_LVAL_SELF)
++IR(ASSIGN_SELF_MAP)
++
++IR(R_ISTRUE)
++IR(ASSIGN_R_LVAL_GLOBAL_GETADD)
++IR(ASSIGN_R_LVAL_VAR_GETADD)
++IR(SELF_LAMBDA_CHECK)
++IR(GLOBAL_LAMBDA_CHECK)
++IR(RSELF_LVAL_CHECK)
++IR(HAS_VAR)
++
++IR(ASSERT_SELF_MAP)
++IR(ASSERT_SELF_NONVOID)
+diff -ruN a/IrVM.cpp b/IrVM.cpp
+--- a/IrVM.cpp	1970-01-01 02:00:00.000000000 +0200
++++ b/IrVM.cpp	2026-12-12 17:16:49.598702806 +0200
+@@ -0,0 +1,1875 @@
++#include "Esc.h"
++#if USE_ESC_BYTECODE
++
++#define LLOG(x)           // DLOG(x)
++#define LDUMP(x)          // DUMP(x)
++#define LLOGHEXDUMP(x, s) // LOGHEXDUMP(x, s)
++
++namespace UPP {
++
++IrVM& Esc::GetVM() {
++	for (int i = calls.GetCount()-1; i >= 0; i--) {
++		auto& call = calls[i];
++		if (call.vm)
++			return *call.vm;
++	}
++	ASSERT_(0, "No IrVM found");
++	throw Exc("No IrVM found");
++}
++
++int Esc::GetCodeLength() const {
++	return code_len;
++}
++
++void Esc::SleepSpinning(int ms) {
++	sleep = true;
++	spinning_sleep = true;
++	sleep_s = ms * 0.001;
++	ts.Reset();
++}
++
++void Esc::SleepReleasing(int ms) {
++	sleep = true;
++	spinning_sleep = false;
++	sleep_s = ms * 0.001;
++	ts.Reset();
++}
++
++void Esc::SleepInfiniteReleasing() {
++	sleep = true;
++	spinning_sleep = false;
++	sleep_s = 0;
++}
++
++void Esc::StopSleep() {
++	sleep = false;
++	spinning_sleep = false;
++	ts.Reset();
++}
++
++bool Esc::IsRunning() const {
++	return !calls.IsEmpty();
++}
++
++bool Esc::IsSleepExit() const {
++	return !fail && sleep && !spinning_sleep;
++}
++
++bool Esc::IsSleepFinished() const {
++	return sleep && (sleep_s > 0 && ts.Seconds() >= sleep_s);
++}
++
++bool Esc::CheckSleepFinished() {
++	bool b = sleep && (sleep_s <= 0 || ts.Seconds() < sleep_s);
++	if (!b) {
++		sleep = false;
++		spinning_sleep = false;
++	}
++	return !b;
++}
++
++void Esc::SetFailed() {
++	fail = true;
++	for (Call& c : calls)
++		if (c.vm)
++			c.vm->fail = true;
++}
++
++bool Esc::IsFailed() const {
++	return fail;
++}
++
++void Esc::OnError(String s) {
++	LOG("error: " << s);
++	fail = true;
++}
++
++void Esc::Stop() {
++	flag.SetNotRunning();
++	for (Call& c : calls)
++		if (c.vm)
++			c.vm->SetNotRunning();
++	calls.Clear();
++	fail = false;
++	flag.Stop();
++}
++
++bool Esc::RunExpand(String& out) {
++	Call& c = calls.Add();
++	c.type = FN_EXPAND;
++	Run();
++	//v = c.out_var
++	//if(cond)
++	//	out << format(StdValueFromEsc(v));
++	TODO
++	return false;
++}
++
++void Compile(ArrayMap<String, EscValue>& global, EscValue *self, EscValue& lambda)
++{
++	EscLambda& l = lambda.GetLambdaRW();
++	{
++		int64 op_limit = 0;
++		Esc sub(global, op_limit, lambda.GetLambdaRW());
++		EscValue& sub_self = sub.Self();
++		if(self)
++			sub_self = *self;
++		sub.Compile();
++		if(self)
++			*self = sub_self;
++	}
++}
++
++void Esc::Compile() {
++	while(!calls.IsEmpty() && !fail) {
++		int i = calls.GetCount()-1;
++		Call& c = calls.Top();
++		CompileCall(c);
++		calls.Remove(i);
++	}
++}
++
++void Esc::CompileCall(Call& c) {
++	if (c.type == FN_NAME) {
++		int i = global.Find(c.fn);
++		if (i < 0) {
++			OnError("could not find global function '" + c.fn + "'");
++			return;
++		}
++		
++		c.lambda = global[i];
++		if (!c.lambda.IsLambda()) {
++			OnError("trying to run non-lambda");
++			return;
++		}
++	}
++	
++	if (c.l ? !c.l->compiled && !c.l->escape : true) {
++		String code;
++		String filename = c.l ? c.l->filename : (String)"expression";
++		int line = c.l ? c.l->line : 0;
++		
++		if (c.type == EVALX)	code = c.scope_l->def[c.parent_arg_i];
++		else if (c.l)			code = c.l->code;
++		else					code = c.code;
++		ASSERT((c.l != 0 || c.scope_l) == c.code.IsEmpty());
++		
++		EscCompiler comp(code, filename, line);
++		
++		if (c.type == FN_EXPAND)
++			c.out_var = comp.GetExpand(); // untested
++		else if (c.get_exp)
++			c.out_var = comp.GetExp();
++		else
++			comp.Run();
++		
++		if (comp.fail) {
++			LOG("Esc::Run: error: compiling failed");
++			return;
++		}
++		
++		if (c.l)
++			comp.WriteLambda(*c.l);
++		else
++			comp.SwapIR(c.tmp_ir);
++		
++		comp.Spaces();
++		code_len = comp.GetPtr() - code.Begin();
++		ASSERT(code_len >= 0);
++	}
++}
++
++void Esc::Run() {
++	return_value = EscValue();
++	flag.Start();
++	
++	while(!calls.IsEmpty() && !fail && flag.IsRunning()) {
++		Call& c = calls.Top();
++		
++		if (c.vm.IsEmpty()) {
++			int src = -1;
++			
++			CompileCall(c);
++			
++			c.vm = new IrVM(this, global, c.var, oplimit, c.l ? c.l->ir : c.tmp_ir);
++			IrVM& vm = *c.vm;
++			
++			if (calls.GetCount() == 1)
++				vm.Self() = self;
++			else if (c.get_exp) {
++				if (c.type == EVALX)
++					vm.SetReturnArg(*c.parent, c.scope_l->arg[c.parent_arg_i]);
++			}
++			else {
++				// TODO: fix, too hacky! use some new class or something
++				int evalx_count = vm.InitLambdaExecution(*c.l, *c.parent);
++				
++				if (evalx_count > 0) {
++					Array<IrVM::SRVal>& arg = *vm.parent->call_arg;
++					for(int i = 0; i < evalx_count; i++) {
++						Call& e = calls.Add();
++						e.type = EVALX;
++						e.parent = &vm;
++						e.scope_l = c.l;
++						e.get_exp = true;
++						e.parent_arg_i = arg.GetCount() + i - (c.l->arg.GetCount() - c.l->def.GetCount());
++					}
++					// Jump to newly created evaluatex requests
++					continue;
++				}
++			}
++		}
++		
++		IrVM& vm = *c.vm;
++		vm.WhenMsg = [this](ProcMsg& m) {this->WhenMsg(m);};
++		
++		bool cont = vm.Execute();
++		
++		
++		if (cont) {
++			if (vm.is_calling) {
++				Call& e = calls.Add();
++				e.type = SUBCALL;
++				e.parent = &vm;
++				e.l = vm.call_fn;
++			}
++			else if (sleep && !spinning_sleep) {
++				flag.SetStopped(); // TODO is is more specialized "stopped". Is this even ok?
++				return;
++			}
++			else {
++				OnError("unexpected non-continue signal in IrVM");
++			}
++		}
++		else {
++			if (calls.GetCount() == 1) {
++				if (c.get_exp)
++					return_value = vm.ReadVar(c.out_var);
++				else
++					return_value = vm.s->regs[0];
++				self = vm.Self();
++			}
++			calls.Remove(calls.GetCount()-1);
++		}
++	}
++	
++	flag.SetStopped();
++}
++
++double Esc::Number(const EscValue& a, const char *oper) {
++	return calls.Top().vm->Number(a, oper);
++}
++
++int64 Esc::Int(const EscValue& a, const char *oper) {
++	return calls.Top().vm->Int(a, oper);
++}
++
++EscValue& Esc::VarGetAdd(const EscValue& key) {
++	return calls.Top().var.GetAdd(key);
++}
++
++EscValue Esc::GetExp() {
++	Call& c = calls.Top();
++	c.get_exp = true;
++	Run();
++	return return_value;
++}
++
++ArrayMap<String, EscValue>& Esc::Var() {
++	return calls.Top().var;
++}
++
++const Array<Esc::Call>& Esc::Calls()
++{
++	return calls;
++}
++
++EscValue& Esc::Self() {
++	return self;
++}
++
++void Esc::ThrowError(const char *s) {
++	LLOG("Esc::Error: " << s);
++	Exc err(s);
++	throw err;
++}
++
++
++
++
++
++
++
++
++
++
++
++
++
++EscIrValue::EscIrValue() {
++	type = V_VOID;
++}
++
++EscIrValue::EscIrValue(const EscIrValue& v) {
++	*this = v;
++}
++
++EscIrValue::EscIrValue(const char* s) {
++	type = V_CSTRING;
++	str = s;
++}
++
++EscIrValue::EscIrValue(String s) {
++	type = V_STRING;
++	this->s = s;
++	ASSERT(s.GetCount());
++}
++
++EscIrValue::EscIrValue(WString s) {
++	type = V_WSTRING;
++	ws = s;
++}
++
++EscIrValue::EscIrValue(int i) {
++	type = V_INT32;
++	i32 = i;
++}
++
++EscIrValue::EscIrValue(int64 i) {
++	type = V_INT64;
++	i64 = i;
++}
++
++EscIrValue::EscIrValue(uint64 i) {
++	type = V_UINT64;
++	u64 = i;
++}
++
++EscIrValue::EscIrValue(double d) {
++	type = V_DOUBLE;
++	this->d = d;
++}
++
++EscIrValue::EscIrValue(const EscValue& v) {
++	type = V_HIVAL;
++	hv = v;
++}
++
++EscIrValue& EscIrValue::operator=(const EscIrValue& v) {
++	type = v.type;
++	switch (type) {
++		case V_VOID:	break;
++		case V_CSTRING:	str = v.str; break;
++		case V_LABEL_STR:
++		case V_STRING:	s = v.s; break;
++		case V_WSTRING:	ws = v.ws; break;
++		case V_LABEL_INT:
++		case V_VARSTACK:
++		case V_REG:
++		case V_INT32:	i32 = v.i32; break;
++		case V_INT64:	i64 = v.i64; break;
++		case V_UINT64:	u64 = v.u64; break;
++		case V_DOUBLE:	d = v.d; break;
++		case V_HIVAL:	hv = v.hv; break;
++		case V_MAP:		map <<= v.map; break;
++		case V_ARRAY:	array <<= v.array; break;
++	};
++	return *this;
++}
++
++void EscIrValue::SetEmptyMap() {
++	Clear();
++	type = V_MAP;
++}
++
++void EscIrValue::SetEmptyArray() {
++	Clear();
++	type = V_ARRAY;
++}
++
++void EscIrValue::Clear() {
++	type = V_VOID;
++	str = 0;
++	s.Clear();
++	ws.Clear();
++	i32 = 0;
++	i64 = 0;
++	hv = EscValue();
++	map.Clear();
++	array.Clear();
++}
++
++void EscIrValue::MapSet(const EscIrValue& key, const EscIrValue& value) {
++	ASSERT(type == V_MAP);
++	ASSERT(key.IsAnyString());
++	String ks = key.GetString();
++	ASSERT(ks.GetCount());
++	map.GetAdd(ks) = value;
++}
++
++void EscIrValue::ArrayAdd(const EscIrValue& value) {
++	TODO
++}
++
++EscIrValue& EscIrValue::SetRegisterValue(int r) {
++	Clear();
++	type = V_REG;
++	i32 = r;
++	return *this;
++}
++
++EscIrValue& EscIrValue::SetLabel(int i) {
++	type = V_LABEL_INT;
++	i32 = i;
++	return *this;
++}
++
++EscIrValue& EscIrValue::SetLabel(String s) {
++	type = V_LABEL_STR;
++	this->s = s;
++	return *this;
++}
++
++EscIrValue& EscIrValue::SetVarStackValue(int offset) {
++	type = V_VARSTACK;
++	i32 = offset;
++	return *this;
++}
++
++bool EscIrValue::IsVoid() const {
++	return type == V_VOID;
++}
++
++bool EscIrValue::IsMap() const {
++	return type == V_MAP;
++}
++
++bool EscIrValue::IsInt() const {
++	return type == V_INT32;
++}
++
++bool EscIrValue::IsArray() const {
++	return type == V_ARRAY;
++}
++
++bool EscIrValue::IsAnyString() const {
++	return type == V_STRING || type == V_CSTRING || type == V_WSTRING;
++}
++
++bool EscIrValue::IsVarStackValue(int offset) const {
++	return type == V_VARSTACK;
++}
++
++bool EscIrValue::IsRegister() const {
++	return type == V_REG;
++}
++
++bool EscIrValue::IsRegister(int reg) const {
++	return type == V_REG && i32 == reg;
++}
++
++bool EscIrValue::IsLabel() const {
++	return type == V_LABEL_INT || type == V_LABEL_STR;
++}
++
++String EscIrValue::GetString() const {
++	if (type == V_STRING)  return s;
++	if (type == V_CSTRING) return str;
++	if (type == V_WSTRING) return ws.ToString();
++	ASSERT(0);
++	return String();
++}
++
++int EscIrValue::GetCount() const {
++	TODO
++	return 0;
++}
++
++const VectorMap<EscIrValue, EscIrValue>& EscIrValue::GetMap() const {
++	TODO
++	return Single<VectorMap<EscIrValue, EscIrValue>>();
++}
++
++String EscIrValue::GetTypeString() const {
++	switch (type) {
++		case V_VOID:	return "void";
++		case V_REG:		return "register";
++		case V_CSTRING:	return "cstring";
++		case V_STRING:	return "string";
++		case V_WSTRING:	return "wstring";
++		case V_INT32:	return "int32";
++		case V_INT64:	return "int64";
++		case V_UINT64:	return "uint64";
++		case V_DOUBLE:	return "double";
++		case V_HIVAL:	return "EscValue";
++		case V_MAP:		return "map";
++		case V_ARRAY:	return "array";
++		case V_LABEL_INT:	return "label";
++		case V_LABEL_STR:	return "label-str";
++		case V_VARSTACK:	return "var-stack";
++		default: return "<invalid type>";
++	}
++	return String();
++}
++
++String EscIrValue::GetTextValue() const {
++	String s;
++	switch (type) {
++		case V_VOID:	return "<void>";
++		case V_REG:		return "R" + IntStr(i32);
++		case V_CSTRING:	return str;
++		case V_STRING:	return this->s;
++		case V_WSTRING:	return ws.ToString();
++		case V_INT32:	return IntStr(i32);
++		case V_INT64:	return IntStr64(i64);
++		case V_UINT64:	return IntStr64(i64);
++		case V_DOUBLE:	return DblStr(d);
++		case V_HIVAL:	return hv.ToString();
++		case V_MAP:
++			for(int i = 0; i < map.GetCount(); i++)
++				s << "[" << i << "] " << map.GetKey(i) << " = " << map[i].ToString() << "\n";
++			break;
++		case V_ARRAY:
++			for(int i = 0; i < array.GetCount(); i++)
++				s << "[" << i << "] " << array[i].ToString() << "\n";
++			break;
++		case V_LABEL_INT:	return IntStr(i32);
++		case V_LABEL_STR:	return this->s;
++		case V_VARSTACK:	return IntStr(i32);
++		default: return "<invalid type>";
++	}
++	return s;
++}
++
++String EscIrValue::ToString() const {
++	return GetTypeString() + ": " + GetTextValue();
++}
++
++EscValue EscIrValue::AsEscValue(VmState& s) const {
++	// ESC_VOID, ESC_DOUBLE, ESC_ARRAY, ESC_MAP, ESC_LAMBDA, ESC_INT64
++	EscValue h;
++	switch (type) {
++		case V_VOID:	return EscValue();
++		case V_REG:		return i32 >= 0 && i32 < REG_COUNT ? s.regs[i32] : EscValue();
++		case V_CSTRING:	return str;
++		case V_STRING:	return this->s;
++		case V_WSTRING:	return ws;
++		case V_INT32:	return i32;
++		case V_INT64:	return i64;
++		case V_UINT64:	return i64;
++		case V_DOUBLE:	return d;
++		case V_HIVAL:	return hv;
++		case V_MAP:
++			h.SetEmptyMap();
++			for(int i = 0; i < map.GetCount(); i++)
++				h.MapSet(map.GetKey(i), map[i].AsEscValue(s));
++			return h;
++		case V_ARRAY:
++			h.SetEmptyArray();
++			for(int i = 0; i < array.GetCount(); i++)
++				h.ArrayAdd(array[i].AsEscValue(s));
++			return h;
++		case V_LABEL_INT:	return i32;
++		case V_LABEL_STR:	return this->s;
++		case V_VARSTACK:	return i32;
++		default: return EscValue();
++	}
++}
++
++String IR::GetCodeString() const {
++	switch (code) {
++		#define IR(x) case EIR_##x: return #x;
++		#include "IrList.inl"
++		#undef IR
++		default: return "<invalid>";
++	}
++}
++
++String IR::ToString() const {
++	String s = GetCodeString();
++	for(int i = 0; i < 3; i++) {
++		if (arg[i].IsVoid())
++			break;
++		String v = arg[i].ToString();
++		ASSERT(v.GetCount());
++		s << ", " << v;
++	}
++	if (file)
++		s += " (" + GetFileName(String(file)) + ":" + IntStr(line) + ")";
++	if (codepos.ptr) {
++		int col = (int)(codepos.ptr - codepos.lineptr);
++		int line = codepos.line;
++		s += " (" + IntStr(line) + ":" + IntStr(col) + ")";
++	}
++	return s;
++}
++
++
++
++
++
++
++
++
++
++
++
++
++void IrVM::OnError(String msg) {
++	if (WhenMsg) {
++		ProcMsg m;
++		m.severity = PROCMSG_ERROR;
++		m.msg = msg;
++		m.line = s->pc;
++		WhenMsg(m);
++	}
++	else {
++		RLOG("IrVM: error: " << msg);
++		RLOG("	   at " << s->pc);
++	}
++	SetNotRunning();
++	fail = true;
++	esc.fail = true;
++}
++
++bool IrVM::RefreshLabels(const Vector<IR>& ir) {
++	lbl_pos.Clear();
++	lbl_names.Clear();
++	int pos = 0;
++	for (const IR& ins : ir) {
++		if (ins.code == EIR_LABEL) {
++			const EscIrValue& v = ins.arg[0];
++			if (v.type == EscIrValue::V_LABEL_INT) {
++				int i = v.i32;
++				ASSERT(i >= 0 && i < 10000000);
++				if (i >= lbl_pos.GetCount())
++					lbl_pos.SetCount(i+1, -1);
++				lbl_pos[i] = pos;
++			}
++			else if (v.type == EscIrValue::V_LABEL_STR) {
++				ASSERT(!v.s.IsEmpty());
++				if (lbl_names.Find(v.s) >= 0) {
++					LOG("IrVM: error: duplicate label '" + v.s + "'");
++					return false;
++				}
++				lbl_names.Add(v.str, pos);
++			}
++		}
++		pos++;
++	}
++	return true;
++}
++
++void IrVM::ExecuteEscape() {
++	ASSERT(fn);
++	EscLambda& l			= *fn;
++	Array<SRVal>& arg	= *parent->call_arg;
++	String& id			=  parent->call_id;
++	SRVal& self			= *parent->call_self;
++	SRVal& r			=  parent->s->r_stack.Top();
++	
++	argvar = var.PickValues();
++	
++	for(int i = l.arg.GetCount(); i < arg.GetCount(); i++) {
++		Get(arg[i], argvar.Add());
++	}
++	
++	EscValue v;
++	Get(self, v);
++	EscEscape e(*this, v, argvar);
++	e.id = id;
++	l.escape(e);
++	
++	r = e.ret_val;
++	self = e.self;
++}
++
++void IrVM::SetReturnArg(IrVM& vm, String arg) {
++	ASSERT(!parent);
++	ASSERT(arg.GetCount());
++	parent = &vm;
++	return_argname = arg;
++}
++
++void IrVM::InitSubcall() {
++	ASSERT(fn);
++	EscLambda& l			= *fn;
++	Array<SRVal>& arg		= *parent->call_arg;
++	
++	if(l.varargs) {
++		EscValue& argv = var.GetAdd("argv");
++		argv.SetEmptyArray();
++		for(int i = l.arg.GetCount(); i < arg.GetCount(); i++) {
++			int j = argv.GetCount();
++			argv.ArrayAdd(EscValue());
++			EscValue v;
++			Get(arg[i], v);
++			argv.ArraySet(j, v);
++		}
++	}
++}
++
++void IrVM::FinishSubcall() {
++	EscLambda& l			= *fn;
++	SRVal& self			= *parent->call_self;
++	EscValue& sub_self	=  Self();
++	Array<SRVal>& arg	= *parent->call_arg;
++	SRVal& r			=  parent->s->r_stack.Top();
++	
++	argvar = var.PickValues();
++	
++	for(int i = 0; i < l.inout.GetCount(); i++)
++		if(l.inout[i] && i < arg.GetCount() && arg[i].lval)
++			Assign(arg[i], argvar[i]);
++	if(self.lval)
++		Assign(self, sub_self);
++	
++	r = s->regs[0];
++}
++
++void IrVM::FinishArgument() {
++	ASSERT(return_argname.GetCount());
++	EscValue& v = parent->var.Get(return_argname);
++	v = s->regs[0];
++}
++
++void IrVM::Yield() {
++	run_ins_again = true;
++	esc.SleepReleasing(1);
++}
++
++bool IrVM::Execute() {
++	#define VERBOSE_IRVM 0
++	
++	#if VERBOSE_IRVM
++	DUMPC(ir);
++	#endif
++	
++	int& max_pc		= s->max_pc;
++	int& pc			= s->pc;
++	auto& r_stack	= s->r_stack;
++	
++	if (is_sleeping) {
++		is_sleeping = false;
++	}
++	else if (!is_calling) {
++		fail = 0;
++		argvar.Clear();
++		
++		if (fn) {
++			ASSERT(parent);
++			if (fn->escape) {
++				ExecuteEscape();
++				return false;
++			}
++			is_subcall = true;
++			InitSubcall();
++		}
++		
++		if (!RefreshLabels(ir)) {
++			fail = 1;
++			return false;
++		}
++		
++		max_pc = ir.GetCount();
++		if (!max_pc) {
++			fail = 1;
++			return false;
++		}
++		pc = 0;
++		flag.Start();
++	}
++	else {
++		pc++;
++		is_calling = false;
++	}
++	
++	const IR* vec = ir.Begin();
++	
++	while (IsRunning()) {
++		
++		if (esc.sleep) {
++			if (esc.spinning_sleep) {
++				if (esc.ts.Seconds() >= esc.sleep_s) {
++					esc.sleep = false;
++					esc.spinning_sleep = false;
++				}
++				else {
++					Sleep(1);
++					continue;
++				}
++			}
++			else {
++				is_sleeping = true;
++				return true; // do continue
++			}
++		}
++		
++		const IR& ins = vec[pc];
++		
++		#if VERBOSE_IRVM
++		LOG(pc);
++		#endif
++		
++		ExecuteInstruction(ins);
++		
++		if (is_calling)
++			return true;
++		
++		if (run_ins_again) {
++			run_ins_again = false;
++		}
++		else {
++			pc++;
++			if (pc >= max_pc)
++				SetNotRunning();
++		}
++	}
++	
++	if (is_subcall)
++		FinishSubcall();
++	
++	if (!return_argname.IsEmpty())
++		FinishArgument();
++	
++	#if VERBOSE_IRVM
++	DUMP(s->regs[0]);
++	#endif
++	
++	flag.SetStopped();
++	return false;
++}
++
++void IrVM::ExecuteInstruction(const IR& ir) {
++	#undef CHECK
++	#define CHECK(x) if (!(x)) {OnError("Instruction " + ir.GetCodeString() + " failed: " #x " == false"); return;}
++	EscValue a, b, c;
++	double d;
++	int64 i;
++	SRVal* val;
++	String str;
++	bool boolean;
++	int& max_pc			= s->max_pc;
++	int& pc				= s->pc;
++	auto& r_stack		= s->r_stack;
++	auto& self_stack	= s->self_stack;
++	auto& rself_stack	= s->rself_stack;
++	auto& var_stack		= s->var_stack;
++	auto& argvec_stack	= s->argvec_stack;
++	auto& temp_stack	= s->temp_stack;
++	auto& regs			= s->regs;
++	
++	switch (ir.code) {
++		
++    case EIR_LABEL:
++        return;
++	
++	case EIR_PUSH_R_EMPTY:
++		r_stack.Add();
++		return;
++	
++	case EIR_POP_R_ARGVEC_ADD:
++		CHECK(!r_stack.IsEmpty());
++		CHECK(!argvec_stack.IsEmpty());
++		argvec_stack.Top().Add(r_stack.Detach(r_stack.GetCount()-1));
++		return;
++	
++	case EIR_PUSH_R_TEMP:
++		CHECK(!temp_stack.IsEmpty());
++		r_stack.Add(temp_stack.Detach(temp_stack.GetCount()-1));
++		return;
++	
++	case EIR_PUSH_R_RSELF:
++		CHECK(!rself_stack.IsEmpty());
++		r_stack.Add(rself_stack.Top());
++		return;
++	
++	case EIR_POP_R:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.SetCount(r_stack.GetCount()-1);
++		return;
++	
++	case EIR_POP_R_TEMP:
++		CHECK(!r_stack.IsEmpty());
++		temp_stack.Add(r_stack.Detach(r_stack.GetCount()-1));
++		return;
++	
++	case EIR_POP_R_R1:
++		CHECK(!r_stack.IsEmpty());
++		Get(r_stack.Top(), regs[1]);
++		r_stack.SetCount(r_stack.GetCount()-1);
++		return;
++	
++	case EIR_POP_R_RSELF:
++		CHECK(!rself_stack.IsEmpty());
++		CHECK(!r_stack.IsEmpty());
++		rself_stack.Top() = r_stack.Top();
++		r_stack.SetCount(r_stack.GetCount()-1);
++		return;
++	
++	case EIR_POP_SELF_R1:
++		CHECK(!self_stack.IsEmpty());
++		Get(self_stack.Top(), regs[1]);
++		self_stack.Remove(self_stack.GetCount()-1);
++		return;
++	
++	case EIR_R_GET:
++		CHECK(!r_stack.IsEmpty());
++		Get();
++		return;
++	
++	case EIR_R_MAPSET:
++		CHECK(!r_stack.IsEmpty())
++		CHECK(r_stack.Top().rval.IsMap());
++		r_stack.Top().rval.MapSet(ReadVar(ir.arg[0]), ReadVar(ir.arg[1]));
++		return;
++	
++	case EIR_R_ARRAYADD:
++		CHECK(!r_stack.IsEmpty())
++		CHECK(r_stack.Top().rval.IsArray());
++		r_stack.Top().rval.ArrayAdd(ReadVar(ir.arg[0]));
++		return;
++	
++	case EIR_R_SBS_RESET:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.Top().sbs = EscValue();
++		return;
++	
++	case EIR_R_SBS_ARRAYADD_EMPTY:
++		CHECK(!r_stack.IsEmpty())
++		val = &r_stack.Top();
++		CHECK(val->sbs.IsArray() || val->sbs.IsVoid());
++		val->sbs.ArrayAdd(EscValue());
++		return;
++	
++	case EIR_R_SBS_ARRAYADD_1:
++		val = &r_stack.Top();
++		CHECK(val->sbs.IsArray() || val->sbs.IsVoid());
++		val->sbs.ArrayAdd(ReadVar(ir.arg[0]));
++		return;
++	
++	case EIR_R_SBS_ARRAYADD_1_ARRAY1:
++		val = &r_stack.Top();
++		CHECK(val->sbs.IsArray() || val->sbs.IsVoid());
++		a.SetEmptyArray();
++		a.ArrayAdd(ReadVar(ir.arg[0]));
++		val->sbs.ArrayAdd(a);
++		return;
++	
++	case EIR_R_SBS_ARRAYADD_1_ARRAY2:
++		val = &r_stack.Top();
++		CHECK(val->sbs.IsArray() || val->sbs.IsVoid());
++		a.SetEmptyArray();
++		b = ReadVar(ir.arg[0]);
++		c = ReadVar(ir.arg[1]);
++		a.ArrayAdd(b);
++		a.ArrayAdd(c);
++		val->sbs.ArrayAdd(a);
++		return;
++	
++	case EIR_R_SBS_ARRAYADD_1_ARRAY3:
++		val = &r_stack.Top();
++		CHECK(val->sbs.IsArray() || val->sbs.IsVoid());
++		a.SetEmptyArray();
++		a.ArrayAdd(ReadVar(ir.arg[0]));
++		a.ArrayAdd(ReadVar(ir.arg[1]));
++		a.ArrayAdd(ReadVar(ir.arg[2]));
++		val->sbs.ArrayAdd(a);
++		return;
++	
++	
++	case EIR_ARGVEC_PUSH_NEW:
++		argvec_stack.Add();
++		return;
++	
++	case EIR_ARGVEC_POP:
++		CHECK(!argvec_stack.IsEmpty());
++		argvec_stack.SetCount(argvec_stack.GetCount()-1);
++		return;
++	
++	case EIR_JUMP:
++		Jump(ir.arg[0]);
++		return;
++	
++	case EIR_JUMP_IF_FALSE:
++		a = ReadVar(ir.arg[0]);
++		if (!IsTrue(a))
++			Jump(ir.arg[1]);
++		return;
++	
++	case EIR_JUMP_IF_TRUE:
++		if (IsTrue(ReadVar(ir.arg[0])))
++			Jump(ir.arg[1]);
++		return;
++	
++	case EIR_JUMP_IF_EQ:
++		if (ReadVar(ir.arg[0]) == ReadVar(ir.arg[1]))
++			Jump(ir.arg[2]);
++		return;
++	
++	case EIR_JUMP_IF_INEQ:
++		if (ReadVar(ir.arg[0]) != ReadVar(ir.arg[1]))
++			Jump(ir.arg[2]);
++		return;
++	
++	case EIR_OP_EQ:
++		CHECK(!r_stack.IsEmpty())
++		r_stack.Top() = (ReadVar(ir.arg[0]) == ReadVar(ir.arg[1]));
++		return;
++	
++	case EIR_OP_INEQ:
++		CHECK(!r_stack.IsEmpty())
++		r_stack.Top() = (ReadVar(ir.arg[0]) != ReadVar(ir.arg[1]));
++		return;
++	
++	case EIR_OP_INEQ_RSELF:
++		CHECK(!rself_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(!rself_stack.Top().lval || (!a.IsVoid() && !a.IsMap()))
++			OnError("l-value map or l-value void expected on the right side of !");
++		else if(a.IsVoid()) {
++			b.SetEmptyMap();
++			Assign(rself_stack.Top(), b);
++		}
++		return;
++	
++	case EIR_OP_NEGATIVE:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		r_stack.Top() = -Int(a, "-");
++		else				r_stack.Top() = -Number(a, "-");
++		return;
++	
++	case EIR_OP_POSITIVE:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		r_stack.Top() = -Int(a, "-");
++		else				r_stack.Top() = -Number(a, "-");
++		return;
++	
++	case EIR_OP_NOT:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		val = &r_stack.Top();
++		*val = (int64)!IsTrue(a);
++		return;
++	
++	case EIR_OP_NEGATE:
++		CHECK(!r_stack.IsEmpty())
++		r_stack.Top() = ~Int(ReadVar(ir.arg[0]), "~");
++		return;
++	
++	case EIR_OP_PREINC:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		Assign(r_stack.Top(), Int(a, "++") + 1);
++		else				Assign(r_stack.Top(), Number(a, "++") + 1);
++		return;
++	
++	case EIR_OP_PREDEC:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		Assign(r_stack.Top(), Int(a, "--") - 1);
++		else				Assign(r_stack.Top(), Number(a, "--") - 1);
++		return;
++	
++	case EIR_OP_POSTINC:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		Assign(r_stack.Top(), Int(a, "++") + 1);
++		else				Assign(r_stack.Top(), Number(a, "++") + 1);
++		r_stack.Top() = a;
++		return;
++	
++	case EIR_OP_POSTDEC:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		if(a.IsInt64())		Assign(r_stack.Top(), Int(a, "--") - 1);
++		else				Assign(r_stack.Top(), Number(a, "--") - 1);
++		r_stack.Top() = a;
++		return;
++	
++	case EIR_OP_MULARRAY:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsArray() && b.IsInt())
++			r_stack.Top() = MulArray(a, b);
++		else
++		if(b.IsArray() && a.IsInt())
++			r_stack.Top() = MulArray(b, a);
++		else
++		if(a.IsInt64() && b.IsInt64())
++			r_stack.Top() = Int(a, "*") * Int(b, "*");
++		else
++			r_stack.Top() = Number(a, "*") * Number(b, "*");
++		return;
++	
++	case EIR_OP_LSHF:
++		CHECK(!r_stack.IsEmpty())
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsArray() && b.IsArray()) {
++			a.Replace(a.GetCount(), 0, b);
++			Assign(r_stack.Top(), a);
++		}
++		else
++		if(!(a.IsArray() && b.IsVoid()))
++			r_stack.Top() = Int(a, "<<") << Int(b, "<<");
++		return;
++	
++	case EIR_OP_RSHF:
++		CHECK(!r_stack.IsEmpty())
++		b = ReadVar(regs[1]);
++		r_stack.Top() = Int(r_stack.Top(), ">>") >> Int(b,  ">>");
++		return;
++	
++	case EIR_OP_CMP:
++		regs[0] = DoCompare(ReadVar(ir.arg[0]), ReadVar(ir.arg[1]), ir.arg[2].str);
++		return;
++	
++	case EIR_OP_CMP_RESULT:
++		CHECK(!r_stack.IsEmpty())
++		CHECK(ir.arg[0].type == EscIrValue::V_INT32);
++		if (regs[0].GetType() == ESC_INT64) {
++			i = regs[0].GetInt64();
++			switch (ir.arg[0].i32) {
++				case 0: r_stack.Top() = i >= 0; return;
++				case 1: r_stack.Top() = i <= 0; return;
++				case 2: r_stack.Top() = i > 0; return;
++				case 3: r_stack.Top() = i < 0; return;
++				default: return;
++			}
++		}
++		else {
++			d = regs[0].GetNumber();
++			switch (ir.arg[0].i32) {
++				case 0: r_stack.Top() = (double)d >= 0; return;
++				case 1: r_stack.Top() = (double)d <= 0; return;
++				case 2: r_stack.Top() = (double)d > 0; return;
++				case 3: r_stack.Top() = (double)d < 0; return;
++				default: return;
++			}
++		}
++	
++	case EIR_OP_ADDASS1:
++		CHECK(!r_stack.IsEmpty() && !ir.arg[0].IsVoid() && !ir.arg[1].IsVoid());
++		AddAssign1(r_stack.Top(), ReadVar(ir.arg[0]), ReadVar(ir.arg[1]));
++		return;
++	
++	case EIR_OP_SUBASS1:
++		CHECK(!r_stack.IsEmpty());
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsInt64() && b.IsInt64())	r_stack.Top() = Int(a, "-") - Int(b, "-");
++		else							r_stack.Top() = Number(a, "-") - Number(b, "-");
++		return;
++	
++	case EIR_OP_DIVASS1:
++		CHECK(!r_stack.IsEmpty());
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		d = Number(b, "/");
++		if (d == 0)
++			OnError("divide by zero");
++		else
++			r_stack.Top() = Number(a, "/") / d;
++		return;
++	
++	case EIR_OP_MODASS1:
++		i = Int(ReadVar(regs[1]), "%");
++		val = &r_stack.Top();
++		if (i == 0)
++			OnError("divide by zero");
++		else
++			*val = Int(*val, "%") % i;
++		return;
++	
++	case EIR_OP_ANDASS1:
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		CHECK(ir.arg[0].IsRegister());
++		WriteRegister(ir.arg[0], IsTrue(a) && IsTrue(b));
++		return;
++	
++	case EIR_OP_ORASS1:
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		CHECK(ir.arg[0].IsRegister());
++		WriteRegister(ir.arg[0], IsTrue(a) || IsTrue(b));
++		return;
++	
++	case EIR_OP_ADDASS2:
++		CHECK(!r_stack.IsEmpty() && !ir.arg[0].IsVoid() && !ir.arg[1].IsVoid());
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		AddAssign2(r_stack.Top(), a, b);
++		return;
++	
++	case EIR_OP_SUBASS2:
++		CHECK(!r_stack.IsEmpty());
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsInt64() && b.IsInt64())
++			Assign(r_stack.Top(), Int(a, "-=") - Int(b, "-="));
++		else
++			Assign(r_stack.Top(), Number(a, "-=") - Number(b, "-="));
++		return;
++	
++	case EIR_OP_MULASS2:
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsInt64() && b.IsInt64())
++			Assign(r_stack.Top(), Int(a, "*=") * Int(b, "*="));
++		else
++			Assign(r_stack.Top(), Number(a, "*=") * Number(b, "*="));
++		return;
++	
++	case EIR_OP_DIVASS2:
++		a = ReadVar(ir.arg[0]);
++		b = ReadVar(ir.arg[1]);
++		if(a.IsInt64() && b.IsInt64())
++			Assign(r_stack.Top(), Int(a, "/=") / Int(b, "/="));
++		else
++			Assign(r_stack.Top(), Number(a, "/=") / Number(b, "/="));
++		return;
++	
++	case EIR_PUSH_VAR:
++		var_stack.Add(ReadVar(ir.arg[0]));
++		return;
++	
++	case EIR_POP_VAR:
++		CHECK(!var_stack.IsEmpty());
++		WriteRegister(ir.arg[0], var_stack.Top());
++		var_stack.SetCount(var_stack.GetCount()-1);
++		return;
++	
++	case EIR_ASSIGN_R0:
++		regs[0] = ReadVar(ir.arg[0]);
++		return;
++		
++	case EIR_ASSIGN_R:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.Top() = ReadVar(ir.arg[0]);
++		return;
++		
++	case EIR_ASSIGN_R_VOID:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.Top() = EscValue();
++		return;
++		
++	case EIR_ASSIGN_R_RSELF:
++		CHECK(!r_stack.IsEmpty());
++		CHECK(!rself_stack.IsEmpty());
++		r_stack.Top() = rself_stack.Top();
++		return;
++	
++	case EIR_ASSIGN_R_LVAL_VALUE:
++		CHECK(!r_stack.IsEmpty());
++		val = &r_stack.Top();
++		a = ReadVar(ir.arg[0]);
++		if(!val->lval)
++			OnError("l-value required");
++		else if(val->sbs.IsArray() && val->sbs.GetCount())
++			Assign(*val->lval, val->sbs.GetArray(), 0, a);
++		else
++			*val->lval = a;
++		return;
++	
++	case EIR_ASSIGN_R_BWAND:
++		CHECK(!r_stack.IsEmpty());
++		val = &r_stack.Top();
++		b = ReadVar(regs[1]);
++		*val = Int(*val, "&") & Int(b, "&");
++		return;
++		
++	case EIR_ASSIGN_R_BWXOR:
++		CHECK(!r_stack.IsEmpty());
++		val = &r_stack.Top();
++		b = ReadVar(regs[1]);
++		*val = Int(*val, "^") ^ Int(b, "^");
++		return;
++		
++	case EIR_ASSIGN_R_BWOR:
++		CHECK(!r_stack.IsEmpty());
++		val = &r_stack.Top();
++		b = ReadVar(regs[1]);
++		*val = Int(*val, "|") | Int(b, "|");
++		return;
++	
++	case EIR_ASSIGN_R_EMPTYMAP:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.Top().rval.SetEmptyMap();
++		return;
++		
++	case EIR_ASSIGN_R_EMPTYARRAY:
++		CHECK(!r_stack.IsEmpty());
++		r_stack.Top().rval.SetEmptyArray();
++		return;
++	
++	case EIR_ASSIGN_R1_SELF:
++		CHECK(!self_stack.IsEmpty());
++		regs[1] = self_stack.Top();
++		return;
++	
++	case EIR_ASSIGN_RSELF_R:
++		CHECK(!rself_stack.IsEmpty());
++		CHECK(!r_stack.IsEmpty());
++		rself_stack.Top() = r_stack.Top();
++		return;
++	
++	case EIR_ASSIGN_RSELF_LVAL_SELF:
++		CHECK(!rself_stack.IsEmpty());
++		CHECK(!self_stack.IsEmpty());
++		rself_stack.Top().lval = &self_stack.Top();
++		return;
++	
++	case EIR_ASSIGN_SELF_MAP:
++		CHECK(!self_stack.IsEmpty());
++		self_stack.Top().MapSet(ReadVar(ir.arg[0]), ReadVar(ir.arg[1]));
++		return;
++	
++	case EIR_R_ISTRUE:
++		regs[0] = IsTrue(ReadVar(ir.arg[0]));
++		return;
++	
++	case EIR_ASSERT_SELF_MAP:
++		CHECK(!self_stack.IsEmpty());
++		if (!self_stack.Top().IsMap())
++			OnError("member-access in non-member code");
++		return;
++	
++	case EIR_ASSERT_SELF_NONVOID:
++		CHECK(!self_stack.IsEmpty());
++		if (!self_stack.Top().IsVoid())
++			OnError("no instance");
++		return;
++	
++	case EIR_ASSIGN_R_LVAL_GLOBAL_GETADD:
++		CHECK(!r_stack.IsEmpty());
++		CHECK(ir.arg[0].IsAnyString());
++		str = ir.arg[0].GetString();
++		CHECK(str.GetCount());
++		r_stack.Top().lval = &global.GetAdd(str);
++		return;
++	
++	case EIR_ASSIGN_R_LVAL_VAR_GETADD:
++		CHECK(!r_stack.IsEmpty());
++		CHECK(ir.arg[0].IsAnyString());
++		str = ir.arg[0].GetString();
++		CHECK(str.GetCount());
++		val = &r_stack.Top();
++		val->lval = &var.GetAdd(str);
++		return;
++	
++	case EIR_SELF_LAMBDA_CHECK:
++		if (!rself_stack.IsEmpty() && !self_stack.IsEmpty()) {
++			CHECK(!self_stack.IsEmpty());
++			CHECK(ir.arg[0].IsAnyString());
++			str = ir.arg[0].GetString();
++			CHECK(str.GetCount());
++			val = &rself_stack.Top();
++			if (!val->lval && self_stack.Top().IsMap()) {
++				regs[1] = self_stack.Top().MapGet(str);
++				regs[0] = regs[1].IsLambda();
++				return;
++			}
++		}
++		regs[0] = false;
++		return;
++	  
++	case EIR_GLOBAL_LAMBDA_CHECK:
++		if (!rself_stack.IsEmpty()) {
++			CHECK(ir.arg[0].IsAnyString());
++			val = &rself_stack.Top();
++			str = ir.arg[0].GetString();
++			if (!val->lval && (i = global.Find(str)) >= 0) {
++				regs[1] = i;
++				regs[0] = global[(int)i].IsLambda();
++				return;
++			}
++		}
++		regs[0] = false;
++		return;
++	 
++	case EIR_ASSIGN_R_GLOBALIDX:
++		CHECK(!r_stack.IsEmpty());
++		i = ReadVar(ir.arg[0]).GetInt64();
++		if (i < 0 || i >= global.GetCount())
++			OnError("invalid global index");
++		else
++			r_stack.Top() = global[(int)i];
++		return;
++	
++	case EIR_RSELF_LVAL_CHECK:
++		CHECK(!rself_stack.IsEmpty());
++		boolean = rself_stack.Top().lval != 0;
++		regs[0] = boolean;
++		return;
++	
++	case EIR_PUSH_RSELF_EMPTY:
++		rself_stack.Add();
++		return;
++	
++	case EIR_POP_RSELF:
++		CHECK(!rself_stack.IsEmpty());
++		rself_stack.SetCount(rself_stack.GetCount()-1);
++		return;
++	
++	case EIR_HAS_VAR:
++		CHECK(ir.arg[0].IsAnyString());
++		regs[0] = var.Find(ir.arg[0].GetString()) >= 0;
++		return;
++	
++	case EIR_EXECUTE_LAMBDA:
++		CHECK(!argvec_stack.IsEmpty());
++		CHECK(!rself_stack.IsEmpty());
++		CHECK(!r_stack.IsEmpty());
++		str = ir.arg[0].GetString();
++		a = ReadVar(ir.arg[1]);
++		val = &rself_stack.Top();
++		#if 0
++		try {
++			r_stack.Top() = ExecuteLambda(str, a, *val, argvec_stack.Top());
++		}
++		catch(Exc e) {
++			throw Exc(a.GetTypeName() + "." + str + "(): " + e);
++		}
++		#else
++		BeginExecutingLambda(str, a, *val, argvec_stack.Top());
++		#endif
++		return;
++		
++	}
++	
++	DUMP(ir);
++	Panic("not implemented");
++	
++}
++
++void IrVM::Get() {
++	SRVal& r = s->r_stack.Top();
++	EscValue& v = s->regs[0];
++	
++	v = r.lval ? *r.lval : r.rval;
++	GetSbs(r, v);
++}
++
++void IrVM::Get(const SRVal& r, EscValue& v) {
++	v = r.lval ? *r.lval : r.rval;
++	GetSbs(r, v);
++}
++
++void IrVM::GetSbs(const SRVal& r, EscValue& v) {
++	if(r.sbs.IsArray()) {
++		const Vector<EscValue>& sbs = r.sbs.GetArray();
++		for(int i = 0; i < sbs.GetCount(); i++) {
++			const EscValue& ss = sbs[i];
++			if(v.IsMap()) //!!!! (problem with a[1, 2]
++				v = v.MapGet(ss);
++			else
++			if(v.IsArray()) {
++				int count = v.GetCount();
++				if(ss.IsArray() && ss.GetArray().GetCount() >= 2) {
++					EscValue v1 = ss.ArrayGet(0);
++					EscValue v2 = ss.ArrayGet(1);
++					int i = v1.GetInt();
++					int n = count - i;
++					if(ss.GetCount() == 2)
++						n = v2.IsInt() ? v2.GetInt() : n;
++					else {
++						if(v2.IsInt()) {
++							n = v2.GetInt();
++							if(n < 0)
++								n += count;
++							n -= i;
++						}
++					}
++					if(i >= 0 && n >= 0 && i + n <= count)
++						v = v.ArrayGet(i, n);
++					else
++						OnError("slice out of range");
++				}
++				else {
++					int64 i = (int)Int(ss, "index");
++					if(i < 0)
++						i += count;
++					if(i >= 0 && i < count)
++						v = v.ArrayGet((int)i);
++					else
++						OnError("index out of range");
++				}
++			}
++			else
++				OnError("invalid indirection");
++			TestLimit();
++		}
++	}
++}
++
++void IrVM::ThrowError(String msg) {
++	throw Exc(msg);
++}
++
++double IrVM::Number(const EscValue& a, const char *oper)
++{
++	if(a.IsNumber())
++		return a.GetNumber();
++	OnError(String().Cat() << "number expected for '" << oper << "', encountered " << Lims(a.ToString()));
++	return 0;
++}
++
++int64 IrVM::Int(const EscValue& a, const char *oper)
++{
++	if(a.IsNumber())
++		return a.GetInt64();
++	OnError(String().Cat() << "integer expected for '" << oper << "', encountered " << Lims(a.ToString()));
++	return 0;
++}
++
++double IrVM::Number(const SRVal& a, const char *oper)
++{
++	EscValue v;
++	Get(a, v);
++	return Number(v, oper);
++}
++
++int64 IrVM::Int(const SRVal& a, const char *oper)
++{
++	EscValue v;
++	Get(a, v);
++	return Int(v, oper);
++}
++
++String IrVM::Lims(const String& s) const {
++	if (s.GetCount() < 40)
++		return s;
++	else
++		return s.Left(40);
++}
++
++void IrVM::OutOfMemory() {
++	OnError("IrVM out of memory");
++}
++
++EscValue	IrVM::ReadVar(const EscIrValue& v) {
++	EscValue r;
++	r = v.AsEscValue(*s);
++	return r;
++}
++
++void IrVM::Jump(const EscIrValue& v) {
++	if (v.type == EscIrValue::V_LABEL_INT) {
++		if (v.i32 < 0 || v.i32 >= lbl_pos.GetCount()) {
++			OnError("Position label out-of-range");
++			return;
++		}
++		s->pc = lbl_pos[v.i32]; // no " + 1;" because pc++ is after this
++	}
++	else if (v.type == EscIrValue::V_LABEL_STR) {
++		int i = lbl_names.Find(v.s);
++		if (i < 0) {
++			OnError("String label not found");
++			return;
++		}
++		s->pc = lbl_names[i]; // no " + 1;" because pc++ is after this
++	}
++	else {
++		OnError("Invalid address value for program counter jump");
++	}
++}
++
++void IrVM::WriteRegister(const EscIrValue& reg, const EscValue& v) {
++	int i = -1;
++	if (reg.type == EscIrValue::V_INT32 || reg.type == EscIrValue::V_REG)
++		i = reg.i32;
++	if (i < 0 || i >= REG_COUNT) {
++		OnError("Trying to write out-of-range register");
++		return;
++	}
++	s->regs[i] = v;
++}
++
++void IrVM::AddAssign1(SRVal& r, const EscValue& a, const EscValue& b) {
++	if (a.IsArray() && b.IsArray()) {
++		EscValue aa = a;
++		aa.Replace(aa.GetCount(), 0, b);
++		r = aa;
++	}
++	else if (!(a.IsArray() && b.IsVoid())) {
++		if (a.IsInt64() && b.IsInt64()) {
++			int64 ai = (int)Int(a, "+");
++			int64 bi = (int)Int(b, "+");
++			r = ai + bi;
++		}
++		else {
++			double ai = Number(a, "+");
++			double bi = Number(b, "+");
++			r = ai + bi;
++		}
++	}
++}
++
++void IrVM::AddAssign2(SRVal& r, const EscValue& a, const EscValue& b) {
++	if (a.IsArray() && b.IsArray()) {
++		EscValue aa = a;
++		aa.Replace(aa.GetCount(), 0, b);
++		Assign(r, aa);
++	}
++	else if (!(a.IsArray() && b.IsVoid())) {
++		if (a.IsInt64() && b.IsInt64()) {
++			int64 ai = (int)Int(a, "+=");
++			int64 bi = (int)Int(b, "+=");
++			Assign(r, ai + bi);
++		}
++		else {
++			double ai = Number(a, "+=");
++			double bi = Number(b, "+=");
++			Assign(r, ai + bi);
++		}
++	}
++}
++
++void IrVM::Assign(const SRVal& val, const EscValue& src)
++{
++	if(!val.lval)
++		OnError("l-value required");
++	if(val.sbs.IsArray() && val.sbs.GetCount())
++		Assign(*val.lval, val.sbs.GetArray(), 0, src);
++	else
++		*val.lval = src;
++}
++
++void IrVM::Assign(EscValue& val, const Vector<EscValue>& sbs, int si, const EscValue& src)
++{
++	//LTIMING("Assign");
++	const EscValue& ss = sbs[si++];
++	if(val.IsVoid())
++		val.SetEmptyMap();
++	if(val.IsMap()) {
++		if(si < sbs.GetCount()) {
++			EscValue x = val.MapGet(ss);
++			val.MapSet(ss, 0.0);
++			Assign(x, sbs, si, src);
++			val.MapSet(ss, x);
++		}
++		else
++			val.MapSet(ss, src);
++		return;
++	}
++	else
++	if(val.IsArray()) {
++		if(si < sbs.GetCount()) {
++			if(ss.IsArray())
++				OnError("slice must be last subscript");
++			int64 i = Int(ss, "index");
++			if(i >= 0 && i < val.GetCount()) {
++				EscValue x = val.ArrayGet((int)i);
++				val.ArraySet((int)i, 0.0);
++				Assign(x, sbs, si, src);
++				val.ArraySet((int)i, x);
++				return;
++			}
++		}
++		else {
++			int count = val.GetCount();
++			if(ss.IsArray()) {
++				if(!src.IsArray() || ss.GetArray().GetCount() < 2)
++					OnError("only array can be assigned to the slice");
++				EscValue v1 = ss.ArrayGet(0);
++				EscValue v2 = ss.ArrayGet(1);
++				int i = v1.IsInt() ? v1.GetInt() : 0;
++				int n = count - i;
++				if(ss.GetCount() == 2)
++					n = v2.IsInt() ? v2.GetInt() : n;
++				else {
++					if(v2.IsInt()) {
++						n = v2.GetInt();
++						if(n < 0)
++							n += count;
++						n -= i;
++					}
++				}
++				if(i >= 0 && n >= 0 && i + n <= count) {
++					val.Replace(i, n, src);
++					return;
++				}
++				else
++					OnError("slice out of range");
++			}
++			else {
++				int64 i = ss.IsVoid() ? val.GetCount() : Int(ss, "index");
++				if(i < 0)
++					i = count + i;
++				if(i >= 0 && i < INT_MAX) {
++					val.ArraySet((int)i, src);
++					return;
++				}
++			}
++		}
++	}
++	OnError("invalid indirection");
++}
++
++double IrVM::DoCompare(const EscValue& a, const EscValue& b, const char *op)
++{
++	//LTIMING("DoCompare");
++	if(a.IsInt64() && b.IsInt64())
++		return SgnCompare(a.GetInt64(), b.GetInt64());
++	if(a.IsNumber() && b.IsNumber())
++		return SgnCompare(a.GetNumber(), b.GetNumber());
++	if(a.IsArray() && b.IsArray()) {
++		const Vector<EscValue>& x = a.GetArray();
++		const Vector<EscValue>& y = b.GetArray();
++		int i = 0;
++		for(;;) {
++			if(i >= x.GetCount())
++				return i < y.GetCount() ? -1 : 0;
++			if(i >= y.GetCount())
++				return i < x.GetCount() ? 1 : 0;
++			double q = DoCompare(x[i], y[i], op);
++			if(q) return q;
++			i++;
++		}
++	}
++	if(a.IsVoid() && b.IsVoid())
++		return 0;
++	if(!a.IsVoid() && b.IsVoid())
++		return 1;
++	if(a.IsVoid() && !b.IsVoid())
++		return -1;
++	OnError("invalid values for comparison " + a.GetTypeName() + " " + String(op) + " " + b.GetTypeName());
++	return 0;
++}
++
++EscValue IrVM::MulArray(EscValue array, EscValue times)
++{
++	EscValue r;
++	r.SetEmptyArray();
++	for(int n = times.GetInt(); n > 0; n >>= 1) {
++		if(n & 1)
++			r.Append(array);
++		array.Append(array);
++		TestLimit();
++	}
++	return r;
++}
++
++void IrVM::BeginExecutingLambda(const String& id, EscValue& lambda, SRVal& self, Array<SRVal>& arg) {
++	if(!lambda.IsLambda()) {
++		OnError(Format("'%s' is not a lambda", id));
++		return;
++	}
++	EscLambda& l = lambda.GetLambdaRW();
++	if(!l.varargs && arg.GetCount() > l.arg.GetCount()
++	   || arg.GetCount() < l.arg.GetCount() - l.def.GetCount()) {
++		OnError("invalid number of arguments in call to '" + id + "'");
++		return;
++	}
++	call_self = &self;
++	call_fn = &l;
++	call_arg = &arg;
++	call_id = id;
++	is_calling = true;
++}
++
++int IrVM::InitLambdaExecution(EscLambda& l, IrVM& parent) {
++	Array<SRVal>& arg = *parent.call_arg;
++	SRVal& self = *parent.call_self;
++	EscValue& sub_self = Self();
++	
++	this->fn = &l;
++	this->parent = &parent;
++	
++	Get(self, sub_self);
++	for(int i = 0; i < l.arg.GetCount(); i++) {
++		EscValue& v = var.GetAdd(l.arg[i]);
++		if (i < arg.GetCount())
++			Get(arg[i], v);
++		else
++		    break;
++		TestLimit();
++	}
++	
++	return l.arg.GetCount() - arg.GetCount();
++}
++
++EscValue IrVM::ExecuteLambda(const String& id, EscValue& lambda, SRVal& self, Array<SRVal>& arg) {
++	//LTIMING("ExecuteLambda");
++	if(!lambda.IsLambda()) {
++		OnError(Format("'%s' is not a lambda", id));
++		return EscValue();
++	}
++	const EscLambda& l = lambda.GetLambda();
++	if(!l.varargs && arg.GetCount() > l.arg.GetCount()
++	   || arg.GetCount() < l.arg.GetCount() - l.def.GetCount()) {
++		OnError("invalid number of arguments in call to '" + id + "'");
++		return EscValue();
++	}
++	EscValue retval;
++	Esc sub(global, l.code, op_limit, l.filename, l.line);
++	EscValue& sub_self = sub.Self();
++	
++	Get(self, sub_self);
++	for(int i = 0; i < l.arg.GetCount(); i++) {
++		EscValue& v = sub.Var().GetAdd(l.arg[i]);
++		if (i < arg.GetCount())
++			Get(arg[i], v);
++		else
++		    v = Evaluatex(l.def[i - (l.arg.GetCount() - l.def.GetCount())], global, op_limit);
++		TestLimit();
++	}
++	Array<EscValue> argvar;
++	if(l.escape) {
++		argvar = sub.Var().PickValues();
++		
++		for(int i = l.arg.GetCount(); i < arg.GetCount(); i++) {
++			Get(arg[i], argvar.Add());
++		}
++		EscValue v;
++		Get(self, v);
++		EscEscape e(*this, v, argvar);
++		e.id = id;
++		l.escape(e);
++		retval = e.ret_val;
++		self = e.self;
++	}
++	else {
++		if(l.varargs) {
++			EscValue& argv = sub.Var().GetAdd("argv");
++			argv.SetEmptyArray();
++			for(int i = l.arg.GetCount(); i < arg.GetCount(); i++) {
++				int j = argv.GetCount();
++				argv.ArrayAdd(EscValue());
++				EscValue v;
++				Get(arg[i], v);
++				argv.ArraySet(j, v);
++			}
++		}
++		sub.Run();
++		retval = sub.return_value;
++		
++		argvar = sub.Var().PickValues();
++	}
++	for(int i = 0; i < l.inout.GetCount(); i++)
++		if(l.inout[i] && i < arg.GetCount() && arg[i].lval)
++			Assign(arg[i], argvar[i]);
++	if(self.lval)
++		Assign(self, sub_self);
++	return retval;
++}
++
++EscValue& IrVM::Self() {
++	return state.self_stack.IsEmpty() ? state.self_stack.Add() : state.self_stack.Top();
++}
++	
++
++
++
++
++
++
++
++
++}
++#endif
