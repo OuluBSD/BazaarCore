@@ -18,9 +18,11 @@ void ShowHelp() {
 	       << "  Manager remove phase   <project> <idx|title>\n"
 	       << "  Manager remove task    <project> <phase> <idx|title>\n"
 	       << "\n"
-	       << "  Manager list   project\n"
-	       << "  Manager list   phase   <project>\n"
-	       << "  Manager list   task    <project> [<phase>]\n"
+		       << "  Manager list   project\n"
+		       << "  Manager list   phase   <project>\n"
+	       << "  Manager list   task    <project> [<phase>] [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n"
+	       << "                 hides done tasks; shows title/status only by default\n"
+	       << "                 AI_AGENT/AGENT env selects JSON; --verbose adds descriptions\n"
 	       << "\n"
 	       << "  Manager set    project <slug|title>            <field> <value>\n"
 	       << "  Manager set    phase   <project> <idx|title>   <field> <value>\n"
@@ -113,6 +115,12 @@ CONSOLE_APP_MAIN {
 	cmd.AddArg("help",    'h', "show this help", false);
 	cmd.AddArg('v', "verbose", false, "verbose output");
 	cmd.AddArg("verbose", 'v', "verbose output", false);
+	cmd.AddArg('a', "all", false, "include completed tasks in task list");
+	cmd.AddArg("all", 'a', "include completed tasks in task list", false);
+	cmd.AddArg('p', "pretty", false, "pretty task list output");
+	cmd.AddArg("pretty", 'p', "pretty task list output", false);
+	cmd.AddArg('r', "raw", false, "raw JSON task list output");
+	cmd.AddArg("raw", 'r', "raw JSON task list output", false);
 	// verb-driven grammar: do NOT pre-declare positionals — we want every
 	// non-option token to land in GetRest() verbatim.
 	cmd.SetStopOnPositional(true);
@@ -136,6 +144,15 @@ CONSOLE_APP_MAIN {
 	for(int i = 0; i < cmd.GetPositionalCount(); i++) {
 		Value v = cmd.GetPositional(i);
 		argv.Insert(0, v.Is<String>() ? v.ToString() : AsString(v));
+	}
+	// The general parser consumes options even when they precede the command;
+	// forward task-list switches to its command-level option handling.
+	bool task_list = argv.GetCount() >= 2 && argv[0] == "list" && argv[1] == "task";
+	if(task_list) {
+		if(cmd.IsArg('a') || cmd.IsArg("all")) argv.Add("--all");
+		if(cmd.IsArg('p') || cmd.IsArg("pretty")) argv.Add("--pretty");
+		if(cmd.IsArg('r') || cmd.IsArg("raw")) argv.Add("--raw");
+		if(cmd.IsArg('v') || cmd.IsArg("verbose")) argv.Add("--verbose");
 	}
 
 	if(argv.IsEmpty()) {

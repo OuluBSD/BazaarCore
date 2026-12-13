@@ -1,5 +1,11 @@
 #include "Manager.h"
 
+#ifdef PLATFORM_POSIX
+#include <unistd.h>
+#elif defined(PLATFORM_WIN32)
+#include <io.h>
+#endif
+
 NAMESPACE_UPP
 
 namespace {
@@ -315,21 +321,34 @@ int CmdListPhases(ManagerStore& store, const Vector<String>& args) {
 
 int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 	if(args.GetCount() < 1) {
-		Cerr() << "usage: Manager list task <project> [<phase>]\n";
+		Cerr() << "usage: Manager list task <project> [<phase>] [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n";
 		return 1;
 	}
-	String project_slug = store.ResolveProjectSlug(args[0]);
+	bool all = false, pretty = false, raw = false, verbose = false;
+	Vector<String> positional;
+	for(const String& arg : args) {
+		if(arg == "-a" || arg == "--all") all = true;
+		else if(arg == "-p" || arg == "--pretty") pretty = true;
+		else if(arg == "-r" || arg == "--raw") raw = true;
+		else if(arg == "-v" || arg == "--verbose" || arg == "-d" || arg == "--description") verbose = true;
+		else positional.Add(arg);
+	}
+	if(positional.IsEmpty() || (pretty && raw)) {
+		Cerr() << "Manager: provide a project and choose at most one of --pretty or --raw\n";
+		return 1;
+	}
+	String project_slug = store.ResolveProjectSlug(positional[0]);
 	if(project_slug.IsEmpty()) {
-		Cerr() << "Manager: project '" << args[0] << "' not found\n";
+		Cerr() << "Manager: project '" << positional[0] << "' not found\n";
 		return 1;
 	}
 
 	Vector<const Task*> tasks;
 	String scope_desc = "project " + project_slug;
-	if(args.GetCount() >= 2) {
-		int phase_seq = ResolvePhaseSeq(store, project_slug, args[1]);
+	if(positional.GetCount() >= 2 && positional[1] != "*") {
+		int phase_seq = ResolvePhaseSeq(store, project_slug, positional[1]);
 		if(phase_seq <= 0) {
-			Cerr() << "Manager: phase '" << args[1] << "' not found in project " << project_slug << "\n";
+			Cerr() << "Manager: phase '" << positional[1] << "' not found in project " << project_slug << "\n";
 			return 1;
 		}
 		tasks = store.TasksForPhase(project_slug, phase_seq);
@@ -338,14 +357,63 @@ int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 	else {
 		tasks = store.TasksFor(project_slug);
 	}
+	if(positional.GetCount() > 2) {
+		Cerr() << "Manager: too many arguments for list task\n";
+		return 1;
+	}
 
-	if(tasks.IsEmpty()) {
-		Cout() << "no tasks in " << scope_desc << "\n";
+	Vector<const Task*> visible;
+	for(const Task* t : tasks)
+		if(all || t->status != "done") visible.Add(t);
+
+	// Raw JSON is the default for agent sessions; humans get a compact list.
+	String agent = GetEnv("AI_AGENT");
+	if(agent.IsEmpty()) agent = GetEnv("AGENT");
+	bool agent_mode = !agent.IsEmpty() && agent != "0" && agent != "false" && agent != "no";
+	if(!pretty && !raw) raw = agent_mode;
+	else if(pretty) raw = false;
+
+	if(raw) {
+		ValueArray out;
+		for(const Task* t : visible) {
+			ValueMap row;
+			row.Add("seq", t->seq);
+			row.Add("phase", t->phase_seq);
+			row.Add("title", t->title);
+			row.Add("status", t->status.IsEmpty() ? String("open") : t->status);
+			if(verbose) {
+				row.Add("description", t->description);
+				row.Add("details", t->details);
+				row.Add("instructions", t->instructions);
+			}
+			out.Add(row);
+		}
+		Cout() << AsJSON(out, true) << "\n";
 		return 0;
 	}
-	Cout() << "tasks in " << scope_desc << " (" << tasks.GetCount() << "):\n";
-	for(const Task* t : tasks)
-		PrintTask(*t);
+
+	if(visible.IsEmpty()) {
+		Cout() << "no " << (all ? "tasks" : "open tasks") << " in " << scope_desc << "\n";
+		return 0;
+	}
+	bool color = !GetEnv("NO_COLOR").GetCount() && GetEnv("TERM") != "" && GetEnv("TERM") != "dumb";
+#ifdef PLATFORM_POSIX
+	color = color && isatty(STDOUT_FILENO);
+#elif defined(PLATFORM_WIN32)
+	color = color && _isatty(_fileno(stdout));
+#endif
+	for(const Task* t : visible) {
+		String status = t->status.IsEmpty() ? String("open") : t->status;
+		const char *bg = status == "done" ? "42" : status == "blocked" ? "41" :
+		                 status == "in-progress" ? "43" : "44";
+		if(color)
+			Cout() << "\033[1m[" << t->seq << "]\033[0m \033[30;" << bg << "m " << status << " \033[0m ";
+		else
+			Cout() << "[" << t->seq << "] [" << status << "] ";
+		Cout() << t->title << "\n";
+		if(verbose && !t->description.IsEmpty())
+			Cout() << "    " << t->description << "\n";
+	}
 	return 0;
 }
 

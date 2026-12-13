@@ -87,6 +87,8 @@ void ShowTutorial() {
   << "  Manager add task personal/Example 1 'First task' instructions 'See memory: Conventions'\n"
   << "  Manager set task personal/Example 1 1 result 'Completed; checks passed'\n"
   << "  Manager set task personal/Example 1 1 status done\n"
+  << "Task lists hide done items; use --all to include them and --verbose for descriptions.\n"
+  << "AI_AGENT=1 selects JSON output; --pretty selects the human-readable list.\n"
   << "Inspect with list, print and next task. Roadmap versions link tasks:\n"
   << "  Manager roadmap add personal/Example 1.0.0\n"
   << "  Manager roadmap link personal/Example 1.0.0 1\n"

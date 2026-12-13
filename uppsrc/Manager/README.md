@@ -6,6 +6,9 @@ Manager stores project plans as JSON under `<root>/<organization>/<project>/`. U
 mgr add project OuluBSD/BazaarCore
 mgr add phase OuluBSD/BazaarCore "Foundation"
 mgr add task OuluBSD/BazaarCore 1 "First task"
+mgr list task OuluBSD/BazaarCore
+mgr list task OuluBSD/BazaarCore --all --verbose
+AI_AGENT=1 mgr list task OuluBSD/BazaarCore
 mgr roadmap add OuluBSD/BazaarCore 1.0.0
 mgr roadmap link OuluBSD/BazaarCore 1.0.0 1
 mgr roadmap show OuluBSD/BazaarCore 1.0.0
@@ -13,6 +16,8 @@ mgr set task OuluBSD/BazaarCore 1 1 status done
 ```
 
 Versions have numeric major, minor-group and minor components. `roadmap list`, `show`, `link`, and `unlink` manage the checklist; its check marks reflect task status. Projects, phases, tasks and roadmap versions have separate JSON files. Existing `./mgr/projects` data and Markdown plans are not migrated automatically. Manager git commands operate on the configured root: `mgr git commit` stages all changes there and generates the commit message from the diff; `pull` and `push` pass extra arguments to git. A commit includes every project in the root, so concurrent agent updates are committed together. Names of stage, task, issue and thread records come from their titles; `git commit` messages list those names.
+
+Task lists hide `done` tasks by default and show only sequence, status and title. `--all` includes completed tasks; `--verbose` (or `-v`) adds descriptions. Humans get a compact, colorized terminal list by default; setting `AI_AGENT` or `AGENT` selects raw JSON for agent-friendly parsing. Override with `--pretty`/`-p` or `--raw`/`-r`. Raw JSON omits long text fields unless `--verbose` is set. Use `--all` to include completed items in either format.
 
 Build with `uppbuilder Manager` in BazaarCore.
 
