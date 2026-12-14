@@ -1,5 +1,7 @@
 # BazaarCore
 
+> Part of the OuluBSD U++ ecosystem. For an overview of all repositories and how they depend on each other, see [OuluBSD/Map](https://github.com/OuluBSD/Map).
+
 BazaarCore is the foundation assembly and core infrastructure tier for the Ultimate++ (U++) ecosystem.
 
 ## Dependency Hierarchy

@@ -1,5 +1,7 @@
 # AGENTS - BazaarCore Guide
 
+> **Start here:** the map of all public OuluBSD and OuluLinux repositories and the shared agent rules are in [OuluBSD/Map](https://github.com/OuluBSD/Map). Read its [AGENTS.md](https://github.com/OuluBSD/Map/blob/main/AGENTS.md) first; this file adds the rules for this repository.
+
 **Scope**: Applies to the root of `OuluBSD/BazaarCore` and all subpackages within.
 
 ## Architecture Tenets
