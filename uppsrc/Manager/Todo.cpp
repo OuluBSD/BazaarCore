@@ -1,4 +1,8 @@
 #include "Manager.h"
+#include <cstdio>
+#ifdef PLATFORM_WIN32
+#include <windows.h>
+#endif
 
 NAMESPACE_UPP
 
@@ -45,6 +49,14 @@ struct TodoItem : Moveable<TodoItem> {
 	}
 };
 
+struct TodoOrderCache {
+	int version = 0;
+	String signature;
+	String checksum;
+	Vector<int> ordered_ids;
+	void Jsonize(JsonIO& json) { json("version", version)("signature", signature)("checksum", checksum)("ordered_ids", ordered_ids); }
+};
+
 String TodoDir(ManagerStore& store, const String& project) {
 	return AppendFileName(store.ProjectDataDir(project), "todos");
 }
@@ -73,7 +85,7 @@ Vector<TodoItem> LoadTodos(ManagerStore& store, const String& project, bool& ok)
 	if(!DirectoryExists(dir)) return items;
 	FindFile ff(AppendFileName(dir, "*.json"));
 	while(ff) {
-		if(ff.IsFile()) {
+		if(ff.IsFile() && ff.GetName() != "order.json") {
 			TodoItem item;
 			if(!LoadFromJson(item, LoadFile(ff.GetPath())) || item.seq <= 0) {
 				Cerr() << "Manager: invalid todo item: " << ff.GetPath() << "\n";
@@ -140,6 +152,17 @@ bool ValidateTaskReference(ManagerStore& store, const String& owner_project, con
 }
 
 bool ValidateGraph(const Vector<TodoItem>& items, String& error) {
+	for(int i = 0; i < items.GetCount(); i++) {
+		if(items[i].seq <= 0) {
+			error = "todo IDs must be positive";
+			return false;
+		}
+		for(int j = i + 1; j < items.GetCount(); j++)
+			if(items[i].seq == items[j].seq) {
+				error = Format("duplicate todo ID %d", items[i].seq);
+				return false;
+			}
+	}
 	Vector<int> state;
 	state.SetCount(items.GetCount(), 0);
 	Vector<int> stack;
@@ -186,6 +209,126 @@ bool BeforeTodo(const TodoItem& a, const TodoItem& b) {
 	if(a.has_priority != b.has_priority) return a.has_priority;
 	if(a.has_priority && a.priority != b.priority) return a.priority < b.priority;
 	return a.seq < b.seq;
+}
+
+String TodoOrderSignature(const Vector<TodoItem>& items) {
+	Vector<int> indexes;
+	for(int i = 0; i < items.GetCount(); i++) indexes.Add(i);
+	Sort(indexes, [&](int a, int b) { return items[a].seq < items[b].seq; });
+	String signature;
+	for(int i : indexes) {
+		const TodoItem& item = items[i];
+		signature << item.seq << ':' << item.state.GetCount() << ':' << item.state << ':'
+		          << (item.has_priority ? 1 : 0) << ':' << item.priority << ':';
+		Vector<int> deps = clone(item.dependencies);
+		Sort(deps);
+		for(int dep : deps) signature << dep << ',';
+		signature << ';';
+	}
+	return signature;
+}
+
+String TodoOrderChecksum(const String& signature, const Vector<int>& order) {
+	String data = signature;
+	for(int id : order) data << '#' << id;
+	return AsString(data.GetHashValue());
+}
+
+bool CacheOrderIsValid(const TodoOrderCache& cache, const Vector<TodoItem>& items,
+                       const String& signature) {
+	if(cache.version != 1 || cache.signature != signature || cache.ordered_ids.GetCount() != items.GetCount() ||
+	   cache.checksum != TodoOrderChecksum(signature, cache.ordered_ids)) return false;
+	Vector<int> positions;
+	for(int i = 0; i < items.GetCount(); i++) positions.Add(-1);
+	for(int i = 0; i < cache.ordered_ids.GetCount(); i++) {
+		int item_index = FindTodo(items, cache.ordered_ids[i]);
+		if(item_index < 0 || FindIndex(cache.ordered_ids, cache.ordered_ids[i]) != i) return false;
+		positions[item_index] = i;
+	}
+	for(int i = 0; i < items.GetCount(); i++) {
+		for(int dep : items[i].dependencies) {
+			int dep_index = FindTodo(items, dep);
+			if(dep_index < 0 || positions[dep_index] >= positions[i]) return false;
+		}
+	}
+	return true;
+}
+
+bool WriteTodoOrderCache(ManagerStore& store, const String& project, const TodoOrderCache& cache) {
+	String path = AppendFileName(TodoDir(store, project), "order.json");
+	String temp = path + "." + AsString(Uuid::Create()) + ".tmp";
+	if(!RealizeDirectory(TodoDir(store, project))) return false;
+	if(!StoreAsJsonFile(cache, temp, true)) return false;
+	bool renamed;
+#ifdef PLATFORM_WIN32
+	renamed = MoveFileExA(temp.Begin(), path.Begin(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+#else
+	renamed = std::rename(temp.Begin(), path.Begin()) == 0;
+#endif
+	if(!renamed) {
+		FileDelete(temp);
+		return false;
+	}
+	return true;
+}
+
+bool GetTodoOrder(ManagerStore& store, const String& project, const Vector<TodoItem>& items,
+                  Vector<int>& order, String& error) {
+	if(!ValidateGraph(items, error)) return false;
+	String signature = TodoOrderSignature(items);
+	String cache_path = AppendFileName(TodoDir(store, project), "order.json");
+	if(FileExists(cache_path)) {
+		TodoOrderCache cached;
+		if(LoadFromJson(cached, LoadFile(cache_path)) && CacheOrderIsValid(cached, items, signature)) {
+			order <<= cached.ordered_ids;
+			return true;
+		}
+	}
+
+	Vector<int> indegree;
+	Vector<Vector<int>> dependents;
+	indegree.SetCount(items.GetCount(), 0);
+	dependents.SetCount(items.GetCount());
+	for(int i = 0; i < items.GetCount(); i++) {
+		for(int dep : items[i].dependencies) {
+			int dependency = FindTodo(items, dep);
+			if(dependency < 0) {
+				error = Format("todo %d depends on missing todo %d", items[i].seq, dep);
+				return false;
+			}
+			indegree[i]++;
+			dependents[dependency].Add(i);
+		}
+	}
+
+	Vector<int> ready;
+	for(int i = 0; i < items.GetCount(); i++)
+		if(indegree[i] == 0) ready.Add(i);
+	Vector<int> emitted;
+	while(!ready.IsEmpty()) {
+		int best_pos = 0;
+		for(int i = 1; i < ready.GetCount(); i++)
+			if(BeforeTodo(items[ready[i]], items[ready[best_pos]])) best_pos = i;
+		int best = ready[best_pos];
+		ready.Remove(best_pos);
+		emitted.Add(items[best].seq);
+		for(int dependent : dependents[best])
+			if(--indegree[dependent] == 0) ready.Add(dependent);
+	}
+	if(emitted.GetCount() != items.GetCount()) {
+		error = "cannot sort todo dependency graph";
+		return false;
+	}
+
+	TodoOrderCache cache;
+	cache.version = 1;
+	cache.signature = signature;
+	cache.ordered_ids <<= emitted;
+	cache.checksum = TodoOrderChecksum(signature, emitted);
+	if(!WriteTodoOrderCache(store, project, cache))
+		Cerr() << "Manager: warning: could not persist todo order cache at " << cache_path << "\n";
+	order <<= emitted;
+	return true;
 }
 
 void PrintTodo(const Vector<TodoItem>& items, const TodoItem& item, bool verbose) {
@@ -343,20 +486,9 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		for(int i = 2; i < args.GetCount(); i++)
 			if(args[i] == "--all") include_done = true;
 		Vector<int> order;
-		for(int i = 0; i < items.GetCount(); i++) order.Add(i);
-		Sort(order, [&](int ai, int bi) {
-			const TodoItem& a = items[ai]; const TodoItem& b = items[bi];
-			auto rank = [&](const TodoItem& item) {
-				if(item.state == "active") return 0;
-				if(item.state == "open") return DependenciesDone(items, item) ? 1 : 2;
-				if(item.state == "blocked") return 3;
-				if(item.state == "cancelled") return 4;
-				return 5;
-			};
-			int ar = rank(a), br = rank(b);
-			return ar != br ? ar < br : BeforeTodo(a, b);
-		});
-		for(int i : order) {
+		if(!GetTodoOrder(store, project, items, order, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+		for(int id : order) {
+			int i = FindTodo(items, id);
 			if(items[i].state == "done" && !include_done) continue;
 			Cout() << (items[i].state == "open" && DependenciesDone(items, items[i]) ? "ready " : "      ");
 			PrintTodo(items, items[i], false);
@@ -365,18 +497,25 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 	}
 	if(action == "next") {
 		if(args.GetCount() != 2) { Cerr() << "usage: mgr todo next <project>\n"; return 1; }
-		Vector<int> ready;
-		for(int i = 0; i < items.GetCount(); i++)
-			if(items[i].state == "open" && DependenciesDone(items, items[i])) ready.Add(i);
-		if(ready.IsEmpty()) {
+		Vector<int> order;
+		if(!GetTodoOrder(store, project, items, order, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+		for(int id : order) {
+			int i = FindTodo(items, id);
+			if(items[i].state == "open" && DependenciesDone(items, items[i])) {
+				PrintTodo(items, items[i], true);
+				return 0;
+			}
+		}
+		if(items.IsEmpty() || order.IsEmpty()) {
 			Cout() << "no dependency-ready open todo items in " << project << "\n";
 			return 2;
 		}
-		Sort(ready, [&](int a, int b) { return BeforeTodo(items[a], items[b]); });
-		PrintTodo(items, items[ready[0]], true);
-		return 0;
+		Cout() << "no dependency-ready open todo items in " << project << "\n";
+		return 2;
 	}
 	if(action == "validate") {
+		Vector<int> order;
+		if(!GetTodoOrder(store, project, items, order, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 		for(const TodoItem& item : items)
 			if(!item.task_ref.IsEmpty() && !ValidateTaskReference(store, project, item.task_ref, true)) return 1;
 		Cout() << "todo dependencies and task references valid (" << items.GetCount() << " items)\n";
@@ -465,6 +604,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		item.notes.Add(pick(note));
 	}
 	else { Cerr() << "Manager: unknown todo action " << action << "\n"; return 1; }
+	if(!ValidateGraph(items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 	if(!SaveTodo(store, item)) { Cerr() << "Manager: failed to save todo " << seq << "\n"; return 1; }
 	return 0;
 }

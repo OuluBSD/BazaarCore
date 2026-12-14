@@ -126,6 +126,7 @@ void ShowTutorial() {
   << "  Manager todo note personal/Orchestrator 1 add 'Files: ...; next: ...'\n"
   << "  Manager todo done personal/Orchestrator 1\n"
   << "Todo dependencies must be done first; next uses lowest priority, unset last, ID tie-break.\n"
+  << "list and next share a persistent, automatically rebuilt order cache in todos/order.json.\n"
   << "Multiple todos may be active; always address appended notes by item ID.\n"
   << "PUBLIC DATA: todo text, task refs and notes in a public Plans root are public\n"
   << "after commit/push. Never include secrets, private paths/projects or private refs.\n\n"

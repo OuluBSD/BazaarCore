@@ -50,7 +50,7 @@ mgr todo done personal/Orchestrator 1
 mgr todo validate personal/Orchestrator
 ```
 
-All dependencies must be done before an open item is ready or activated. `next` chooses the ready open item with the smallest priority number; missing priorities follow numbered items and item ID breaks ties. Dependency changes are rejected if they form a cycle. Notes are timestamped, append-only and may be added only to an active item addressed by its ID. Task references are validated but do not mirror task status. Todo data is stored in the project's `todos/` directory.
+All dependencies must be done before an open item is ready or activated. `next` computes a stable topological order, choosing the smallest priority number among currently available items; missing priorities follow numbered items and item ID breaks ties. `list` and `next` persist/reuse the ordered IDs in `todos/order.json`; item JSON remains authoritative, and changes to IDs, states, priorities or dependencies automatically invalidate and rebuild the cache. Corrupt caches are rebuilt; cycles and invalid dependencies prevent selection. Notes are timestamped, append-only and may be added only to an active item addressed by its ID. Task references are validated but do not mirror task status. Todo items and the rebuildable order cache are stored in the project's `todos/` directory.
 
 **Public data warning:** Todo text, references and notes in a public Plans root become public when committed/pushed. Never store secrets, private project details, private paths or private task references in public Orchestrator data. Public Orchestrator may reference only projects explicitly classified public.
 
