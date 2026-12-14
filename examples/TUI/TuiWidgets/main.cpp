@@ -359,10 +359,10 @@ struct TuiWidgetsWindow : public TopWindow {
 #endif
 
 		// Add tabs
-		tabs.Add(inputPane, "Inputs & Text");
-		tabs.Add(buttonPane, "Buttons & Sliders");
-		tabs.Add(treePane, "Tree View");
-		tabs.Add(themePane, "Theme Settings");
+		tabs.Add(inputPane.SizePos(), "Inputs & Text");
+		tabs.Add(buttonPane.SizePos(), "Buttons & Sliders");
+		tabs.Add(treePane.SizePos(), "Tree View");
+		tabs.Add(themePane.SizePos(), "Theme Settings");
 
 		splitter.Horz(grid, tabs);
 		splitter.SetPos(3200); // 32% grid, 68% tabs
