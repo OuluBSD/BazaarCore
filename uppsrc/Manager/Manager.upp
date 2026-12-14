@@ -14,6 +14,8 @@ file
 	Issues.cpp,
 	Thread.h,
 	Thread.cpp,
+	Todo.h,
+	Todo.cpp,
 	Roadmap.h,
 	Roadmap.cpp,
 	Task.h,

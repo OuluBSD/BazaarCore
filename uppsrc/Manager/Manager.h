@@ -11,6 +11,7 @@ NAMESPACE_UPP
 #include "Memory.h"
 #include "Issues.h"
 #include "Thread.h"
+#include "Todo.h"
 #include "Roadmap.h"
 #include "Commands.h"
 #include "GitCommands.h"

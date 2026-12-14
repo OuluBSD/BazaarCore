@@ -28,8 +28,7 @@ ShellResult RunQuiet(const String& cmd) {
 
 // Build a git command line that operates on the configured data root, so the
 // git commands manage the Plans repository regardless of the caller's CWD.
-String GitCmd(ManagerStore& store, const String& cmd) {
-	String root = store.RootDir();
+String GitCmd(const String& root, const String& cmd) {
 	String quoted = root;
 	quoted.Replace("\"", "\\\"");
 	return "git -C \"" + quoted + "\" " + cmd;
@@ -58,8 +57,8 @@ String DecodeRecordName(String base) {
 // usable. -uall expands untracked directories into individual untracked
 // files; the default would otherwise collapse a fresh project tree into a
 // lone "?? <org>/" entry and produce an empty summary on the first commit.
-String SummarizeChanges(ManagerStore& store) {
-	ShellResult r = RunQuiet(GitCmd(store, "status --porcelain -uall"));
+String SummarizeChanges(const String& root) {
+	ShellResult r = RunQuiet(GitCmd(root, "status --porcelain -uall"));
 	String status = r.out;
 	if(r.rc != 0 || status.IsEmpty())
 		return "update Manager state";
@@ -104,33 +103,58 @@ String SummarizeChanges(ManagerStore& store) {
 	return msg;
 }
 
+bool ParseVisibility(ManagerStore& store, const Vector<String>& args, String& root, Vector<String>& extra) {
+	String visibility;
+	for(int i = 0; i < args.GetCount(); i++) {
+		String arg = args[i];
+		if(arg == "--visibility") {
+			if(++i >= args.GetCount()) { Cerr() << "Manager: --visibility requires private or public\n"; return false; }
+			visibility = args[i];
+		}
+		else if(arg.StartsWith("--visibility=")) visibility = arg.Mid(13);
+		else extra.Add(arg);
+	}
+	if(visibility != "private" && visibility != "public") {
+		Cerr() << "Manager: git requires --visibility private|public\n";
+		return false;
+	}
+	root = store.RootDirForVisibility(visibility);
+	return true;
+}
+
 } // namespace
 
 int CmdGitCommit(ManagerStore& store, const Vector<String>& args) {
+	String root;
+	Vector<String> extra;
+	if(!ParseVisibility(store, args, root, extra)) return 1;
+	if(!extra.IsEmpty()) {
+		Cerr() << "Manager: git commit does not accept extra arguments\n";
+		return 1;
+	}
 	// verify the configured root is inside a git work tree
-	ShellResult inside = RunQuiet(GitCmd(store, "rev-parse --is-inside-work-tree"));
+	ShellResult inside = RunQuiet(GitCmd(root, "rev-parse --is-inside-work-tree"));
 	if(inside.rc != 0 || inside.out.Find("true") < 0) {
-		Cerr() << "Manager: configured root is not inside a git repository: "
-		       << store.RootDir() << "\n";
+		Cerr() << "Manager: selected root is not inside a git repository: " << root << "\n";
 		return 1;
 	}
 
 	// refuse to commit when there is nothing to stage
-	ShellResult pending = RunQuiet(GitCmd(store, "status --porcelain -uall"));
+	ShellResult pending = RunQuiet(GitCmd(root, "status --porcelain -uall"));
 	if(pending.rc != 0) {
 		Cerr() << "Manager: git status failed\n";
 		return 1;
 	}
 	if(pending.out.IsEmpty()) {
-		Cout() << "Manager: no changes to commit in " << store.RootDir() << "\n";
+		Cout() << "Manager: no changes to commit in " << root << "\n";
 		return 0;
 	}
 
-	String summary = SummarizeChanges(store);
+	String summary = SummarizeChanges(root);
 	String msg = "Manager: " + summary;
 
 	// stage all changes in the configured root
-	if(RunShell(GitCmd(store, "add -A")) != 0) {
+	if(RunShell(GitCmd(root, "add -A")) != 0) {
 		Cerr() << "Manager: git add failed\n";
 		return 1;
 	}
@@ -138,7 +162,7 @@ int CmdGitCommit(ManagerStore& store, const Vector<String>& args) {
 	// build commit command with proper shell quoting for the message
 	String quoted = msg;
 	quoted.Replace("\"", "\\\"");
-	String commit_cmd = GitCmd(store, "commit -m \"" + quoted + "\"");
+	String commit_cmd = GitCmd(root, "commit -m \"" + quoted + "\"");
 	if(RunShell(commit_cmd) != 0) {
 		Cerr() << "Manager: git commit failed\n";
 		return 1;
@@ -147,23 +171,29 @@ int CmdGitCommit(ManagerStore& store, const Vector<String>& args) {
 }
 
 int CmdGitPull(ManagerStore& store, const Vector<String>& args) {
+	String root;
+	Vector<String> extra_args;
+	if(!ParseVisibility(store, args, root, extra_args)) return 1;
 	String extra;
-	for(const auto& a : args) {
+	for(const auto& a : extra_args) {
 		if(!extra.IsEmpty()) extra << " ";
 		extra << a;
 	}
-	String cmd = GitCmd(store, "pull");
+	String cmd = GitCmd(root, "pull");
 	if(!extra.IsEmpty()) cmd << " " << extra;
 	return RunShell(cmd);
 }
 
 int CmdGitPush(ManagerStore& store, const Vector<String>& args) {
+	String root;
+	Vector<String> extra_args;
+	if(!ParseVisibility(store, args, root, extra_args)) return 1;
 	String extra;
-	for(const auto& a : args) {
+	for(const auto& a : extra_args) {
 		if(!extra.IsEmpty()) extra << " ";
 		extra << a;
 	}
-	String cmd = GitCmd(store, "push");
+	String cmd = GitCmd(root, "push");
 	if(!extra.IsEmpty()) cmd << " " << extra;
 	return RunShell(cmd);
 }

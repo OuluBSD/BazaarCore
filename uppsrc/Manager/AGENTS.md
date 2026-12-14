@@ -11,7 +11,7 @@ uppbuilder Manager
 install -m 755 bin/Manager ~/bin/mgr
 ```
 
-The install step updates the user's `mgr` executable; use the build output directly if installation is not needed. Run `mgr --help` for the CLI. The default data root is `~/Plans`, configurable with `mgr config get root` and `mgr config set root <path>`. Settings are stored in `~/.config/manager/config.json`. Check the root before changing data; changing it affects the user's Manager configuration.
+The install step updates the user's `mgr` executable; use the build output directly if installation is not needed. Run `mgr --help` for the CLI. Defaults are `~/Plans` (private) and `~/OuluBSD/Plans` (public); inspect and configure them with `mgr config get roots` and `mgr config set root private|public <path>`. The old `mgr config set root <path>` form aliases the private root. Settings are stored in `~/.config/manager/config.json`. Check both roots before changing them.
 
 When planning work for another repository, include the intended Plans checkout among the agent's repository or workspace roots when the environment supports it. If adding a root is unavailable, report the limitation and use the checkout through available access.
 
@@ -19,7 +19,7 @@ When planning work for another repository, include the intended Plans checkout a
 
 Task lists hide `done` by default. `--all` includes completed work, `--status open,blocked` filters statuses, `--search <text>` searches task fields and `--group-by phase` groups pretty output. `AI_AGENT=1` or `AGENT=1` selects JSON; `--raw`/`-r` and `--pretty`/`-p` override. JSON includes project and count metadata; verbose JSON includes description, details, instructions, result and `link_next_task`. Color is only emitted for terminals when `NO_COLOR` is unset.
 
-Project identity is a case-preserving `<organization>/<project>` pair, with `personal` for personal projects. Keep path components validated and preserve existing JSON data. Projects live at `<root>/<organization>/<project>/`; their project record, phases, tasks and roadmap versions have separate JSON files. Tasks belong to phases, and phase and task sequence numbers are scoped to each project.
+Project identity is a case-preserving `<organization>/<project>` pair, with `personal` for personal projects. Visibility is explicit project metadata and never inferred from the organization: new projects default private, public must be explicitly set. Keep path components validated and preserve existing JSON data. Projects live at `<visibility-root>/<organization>/<project>/`; project records, phases, tasks, todos and roadmap versions have separate JSON files. Tasks belong to phases, and phase/task sequence numbers are scoped to each project.
 
 Before planning, inspect existing project context, phases, tasks and roadmap. Record shared context at project level, organize work into meaningful phases, and give tasks actionable instructions and expected outcomes. Preserve instructions, results and status when updating existing records. Record the outcome and relevant verification in the task result when work is completed.
 
@@ -27,9 +27,9 @@ Consider version planning alongside phases and tasks. A roadmap version has nume
 
 ## Implementation and existing data
 
-`main.cpp` contains the global `CONSOLE_APP_MAIN` and dispatches CLI commands. `Config` handles configuration, `Task` defines JSON records, `Store` handles project persistence, `Commands` implements project/phase/task commands, and `Roadmap` handles version checklists. Keep CLI help and documentation in sync with changes and maintain safe path validation.
+`main.cpp` contains the global `CONSOLE_APP_MAIN` and dispatches CLI commands. `Config` handles root routing, `Task` defines project/task records, `Store` handles multi-root persistence, `Commands` implements project/phase/task commands, and `Todo` handles Orchestrator work queues. Keep CLI help and documentation in sync with changes and maintain safe path validation.
 
-Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. `mgr git commit` stages all changes in the configured root and generates the commit message from the diff; `mgr git pull` and `mgr git push` run there too. A commit includes every project in the root, including concurrent updates from other agents, so commit when a work step is complete. Inspect `mgr config get root` before committing.
+Do not implicitly migrate or delete legacy data. The old `Manager/2-plan` plans may contain shared context and completion information in task files, separate files or JSONL records; account for these when migrating. `mgr git commit/pull/push --visibility private|public` operate only on the selected root. A commit stages every change in that Plans repository, including concurrent agent updates; inspect its status before committing and review public-root changes before pushing.
 
 ## Project memory
 
@@ -52,3 +52,7 @@ Issues record project problems and work items separately from planned tasks. Cre
 ## Thread handoffs
 
 Run `mgr tutorial` for the planning and handoff workflow. Use named project threads to record ongoing agent context: `mgr thread add <project> <name>`, `list`, `show`, `get`, `set` and `delete` are documented in `mgr --help` and README. Update the relevant fields as work progresses and read the handoff before resuming. Record context files, next moves, completed work, task tree, blockers, decisions, verification, questions and references to shared memory as appropriate. `set` replaces one field. Threads do not claim tasks; update task status separately. Avoid simultaneous writers to the same thread.
+
+## Orchestrator todos
+
+Use `personal/Orchestrator` for private coordination and `OuluBSD/Orchestrator` for public coordination; Plans projects are reserved for work about their own Plans repositories. Todo items can contain custom text, a canonical `<org>/<repo>/<phase>/<task>` reference, or both. Their dependencies are todo IDs in the same project. Multiple items may be active. A dependency must be done before an open item is activated or selected by `mgr todo next`; smaller numeric priorities rank first, unnumbered items last, then ID. Dependency changes are cycle-checked. Append timestamped notes with `mgr todo note <project> <id> add <text>` only for an active item, always specifying its ID. Notes are append-only and persisted in project JSON. Public todo text, references and notes become public when committed/pushed: never include secrets, private project details, paths or private task references. `todo validate` checks task references and the dependency graph.

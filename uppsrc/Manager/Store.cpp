@@ -3,16 +3,43 @@
 NAMESPACE_UPP
 
 ManagerStore::ManagerStore() {
-	root_dir = NormalizePath(AppendFileName(GetCurrentDirectory(), "mgr"));
+	private_root = NormalizePath(AppendFileName(GetHomeDirectory(), "Plans"));
+	public_root = NormalizePath(AppendFileName(AppendFileName(GetHomeDirectory(), "OuluBSD"), "Plans"));
 }
 
-void ManagerStore::SetRootDir(const String& dir) {
-	if(root_dir == dir)
-		return;
-	root_dir = dir;
+
+void ManagerStore::SetRoots(const String& private_dir, const String& public_dir) {
+	private_root = NormalizePath(private_dir);
+	public_root = NormalizePath(public_dir);
 	projects.Clear();
 	phases.Clear();
 	tasks.Clear();
+	project_ids.Clear();
+	project_roots.Clear();
+}
+
+void ManagerStore::SetRootDir(const String& dir) {
+	SetRoots(dir, public_root);
+}
+
+String ManagerStore::RootDirForVisibility(const String& visibility) const {
+	return visibility == "public" ? public_root : private_root;
+}
+
+String ManagerStore::RootDir(const String& project_slug) const {
+	int i = project_ids.Find(project_slug);
+	if(i >= 0) return project_roots[i];
+	const Project* p = FindProject(project_slug);
+	return RootDirForVisibility(p ? p->visibility : String("private"));
+}
+
+String ManagerStore::ProjectVisibility(const String& project_slug) const {
+	const Project* p = FindProject(project_slug);
+	return p ? p->visibility : String();
+}
+
+String ManagerStore::ProjectDataDir(const String& project_slug) const {
+	return AppendFileName(RootDir(project_slug), project_slug);
 }
 
 String ManagerStore::PadSeq(int seq) {
@@ -24,7 +51,7 @@ String ManagerStore::FileNameFor(int seq, const String& slug) {
 }
 
 String ManagerStore::ProjectDir(const String& slug) const {
-	return AppendFileName(ProjectsDir(), slug);
+	return ProjectDataDir(slug);
 }
 
 String ManagerStore::ProjectFile(const String& slug) const {
@@ -51,22 +78,36 @@ bool ManagerStore::LoadAll() {
 	projects.Clear();
 	phases.Clear();
 	tasks.Clear();
+	project_ids.Clear();
+	project_roots.Clear();
 
-	if(!DirectoryExists(ProjectsDir()))
-		return true;  // empty store is valid
-
-	FindFile org(AppendFileName(ProjectsDir(), "*"));
-	while(org) {
-		if(org.IsDirectory() && org.GetName() != "." && org.GetName() != "..") {
-			FindFile repo(AppendFileName(org.GetPath(), "*"));
-			while(repo) {
-				if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json")))
-					if(!LoadProject(org.GetName() + "/" + repo.GetName())) return false;
-				repo.Next();
+	auto scan_root = [&](const String& root) -> bool {
+		if(!DirectoryExists(root)) return true;
+		FindFile org(AppendFileName(root, "*"));
+		while(org) {
+			if(org.IsDirectory() && org.GetName() != "." && org.GetName() != "..") {
+				FindFile repo(AppendFileName(org.GetPath(), "*"));
+				while(repo) {
+					if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json"))) {
+						String slug = org.GetName() + "/" + repo.GetName();
+						if(project_ids.Find(slug) >= 0) {
+							Cerr() << "Manager: project exists in both configured roots: " << slug << "\n";
+							return false;
+						}
+						project_ids.Add(slug);
+						project_roots.Add(root);
+						if(!LoadProject(slug, root)) return false;
+					}
+					repo.Next();
+				}
 			}
+			org.Next();
 		}
-		org.Next();
-	}
+		return true;
+	};
+
+	if(!scan_root(private_root)) return false;
+	if(public_root != private_root && !scan_root(public_root)) return false;
 
 	Sort(phases, [](const Phase& a, const Phase& b) {
 		if(a.project != b.project) return a.project < b.project;
@@ -79,7 +120,7 @@ bool ManagerStore::LoadAll() {
 	return true;
 }
 
-bool ManagerStore::LoadProject(const String& slug) {
+bool ManagerStore::LoadProject(const String& slug, const String& root) {
 	String proj_path = ProjectFile(slug);
 	Project p;
 	p.slug = slug;
@@ -97,6 +138,12 @@ bool ManagerStore::LoadProject(const String& slug) {
 		p.slug = slug;
 		int slash = slug.Find('/');
 		p.org = slash >= 0 ? slug.Left(slash) : String();
+		if(p.visibility.IsEmpty())
+			p.visibility = root == public_root ? "public" : "private";
+		if(p.visibility != "private" && p.visibility != "public") {
+			Cerr() << "Manager: invalid visibility in " << proj_path << " (expected private or public)\n";
+			return false;
+		}
 	}
 	else {
 		Cerr() << "Manager: missing " << proj_path << "\n";
@@ -156,6 +203,19 @@ bool ManagerStore::LoadProject(const String& slug) {
 // ---------- Projects ----------
 
 bool ManagerStore::SaveProject(const Project& p) {
+	if(p.visibility != "private" && p.visibility != "public") {
+		Cerr() << "Manager: project visibility must be private or public\n";
+		return false;
+	}
+	int root_index = project_ids.Find(p.slug);
+	if(root_index < 0) {
+		project_ids.Add(p.slug);
+		project_roots.Add(RootDirForVisibility(p.visibility));
+	}
+	else if(project_roots[root_index] != RootDirForVisibility(p.visibility)) {
+		Cerr() << "Manager: changing project visibility requires moving the project to its configured root first\n";
+		return false;
+	}
 	String dir = ProjectDir(p.slug);
 	if(!RealizeDirectory(dir)) {
 		Cerr() << "Manager: failed to create " << dir << "\n";
@@ -174,6 +234,67 @@ bool ManagerStore::SaveProject(const Project& p) {
 		Cerr() << "Manager: failed to write " << path << "\n";
 		return false;
 	}
+	return true;
+}
+
+namespace {
+bool CopyDirectoryTree(const String& source, const String& target) {
+	if(!RealizeDirectory(target)) return false;
+	FindFile ff(AppendFileName(source, "*"));
+	while(ff) {
+		String to = AppendFileName(target, ff.GetName());
+		if(ff.IsDirectory()) {
+			if(ff.GetName() != "." && ff.GetName() != ".." && !CopyDirectoryTree(ff.GetPath(), to)) return false;
+		}
+		else if(ff.IsFile() && !FileCopy(ff.GetPath(), to))
+			return false;
+		ff.Next();
+	}
+	return true;
+}
+}
+
+bool ManagerStore::MoveProject(const String& slug, const String& visibility) {
+	if(visibility != "private" && visibility != "public") {
+		Cerr() << "Manager: visibility must be private or public\n";
+		return false;
+	}
+	const Project* existing = FindProject(slug);
+	if(!existing) return false;
+	int index = project_ids.Find(slug);
+	if(index < 0) return false;
+	String from_root = project_roots[index];
+	String to_root = RootDirForVisibility(visibility);
+	if(from_root == to_root) {
+		Project updated = *existing;
+		updated.visibility = visibility;
+		return SaveProject(updated);
+	}
+	String from = AppendFileName(from_root, slug);
+	String to = AppendFileName(to_root, slug);
+	if(DirectoryExists(to)) {
+		Cerr() << "Manager: destination project already exists: " << to << "\n";
+		return false;
+	}
+	if(!CopyDirectoryTree(from, to)) {
+		DeleteFolderDeep(to);
+		Cerr() << "Manager: cannot copy project to " << to << "\n";
+		return false;
+	}
+	project_roots[index] = to_root;
+	Project updated = *existing;
+	updated.visibility = visibility;
+	if(!SaveProject(updated)) {
+		project_roots[index] = from_root;
+		DeleteFolderDeep(to);
+		return false;
+	}
+	if(!DeleteFolderDeep(from)) {
+		Cerr() << "Manager: copied project but cannot remove old location: " << from << "\n";
+		return false;
+	}
+	for(Project& p : projects)
+		if(p.slug == slug) { p.visibility = visibility; break; }
 	return true;
 }
 

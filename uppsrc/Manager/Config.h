@@ -2,7 +2,11 @@
 #define _Manager_Config_h_
 
 String ManagerConfigPath();
-bool ManagerLoadRoot(String& root);
+struct ManagerRoots {
+	String private_root;
+	String public_root;
+};
+bool ManagerLoadRoots(ManagerRoots& roots);
 int CmdConfig(const Vector<String>& args);
 
 #endif

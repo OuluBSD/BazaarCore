@@ -7,9 +7,14 @@ class ManagerStore {
 public:
 	ManagerStore();
 
-	String RootDir() const     { return root_dir; }
+	String RootDir() const     { return private_root; }
+	String RootDir(const String& project_slug) const;
+	String RootDirForVisibility(const String& visibility) const;
+	String ProjectDataDir(const String& project_slug) const;
+	String ProjectVisibility(const String& project_slug) const;
+	void SetRoots(const String& private_dir, const String& public_dir);
 	void SetRootDir(const String& dir);
-	String ProjectsDir() const { return root_dir; }
+	String ProjectsDir() const { return private_root; }
 
 	// Loads all projects (each project subtree fully). Returns false if a
 	// file is malformed (offending path is reported via Cerr).
@@ -17,6 +22,7 @@ public:
 
 	// ---------- Projects ----------
 	bool SaveProject(const Project& p);
+	bool MoveProject(const String& slug, const String& visibility);
 	bool DeleteProject(const String& slug);              // removes whole subtree
 	const Project* FindProject(const String& slug) const;
 	const Project* FindProjectByTitle(const String& title) const;
@@ -47,7 +53,10 @@ public:
 	static String FileNameFor(int seq, const String& slug);
 
 private:
-	String          root_dir;
+	String          private_root;
+	String          public_root;
+	Index<String> project_ids;
+	Vector<String> project_roots;
 	Vector<Project> projects;
 	Vector<Phase>   phases;   // all projects' phases; sort by (project, seq)
 	Vector<Task>    tasks;    // all projects' tasks;  sort by (project, seq)
@@ -57,7 +66,7 @@ private:
 	String        ProjectFile(const String& slug) const;
 	String        PhasePath(const Phase& p) const;
 	String        TaskPath(const Task& t) const;
-	bool          LoadProject(const String& slug);
+	bool          LoadProject(const String& slug, const String& root);
 	bool          DeleteByPattern(const String& dir, int seq);
 };
 

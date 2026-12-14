@@ -13,7 +13,7 @@ bool VersionValid(const String& s) {
  return true;
 }
 String RoadmapFile(ManagerStore& store, const String& project, const String& version) {
- return AppendFileName(AppendFileName(AppendFileName(store.RootDir(), project), "roadmap"), version + ".json");
+ return AppendFileName(AppendFileName(store.ProjectDataDir(project), "roadmap"), version + ".json");
 }
 }
 
@@ -27,7 +27,7 @@ int CmdRoadmap(ManagerStore& store, const Vector<String>& args) {
  if(project.IsEmpty()) { Cerr() << "Manager: project not found: " << args[1] << "\n"; return 1; }
  if(action == "list") {
   if(args.GetCount() != 2) return 1;
-  String dir = AppendFileName(AppendFileName(store.RootDir(), project), "roadmap");
+  String dir = AppendFileName(store.ProjectDataDir(project), "roadmap");
   Vector<String> names;
   FindFile ff(AppendFileName(dir, "*.json"));
   while(ff) { if(ff.IsFile()) names.Add(GetFileTitle(ff.GetName())); ff.Next(); }

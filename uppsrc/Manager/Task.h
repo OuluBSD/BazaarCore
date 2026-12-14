@@ -7,6 +7,7 @@ struct Project : Moveable<Project> {
 	String status;              // open, active, archived (free-form)
 	String slug;                // filesystem-safe slug; also directory name
 	String org;                 // organization, or "personal"
+	String visibility;          // private or public; never inferred from org name
 
 	void Jsonize(JsonIO& jio);
 };

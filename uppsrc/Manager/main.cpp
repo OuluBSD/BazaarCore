@@ -10,7 +10,7 @@ void ShowHelp() {
 	       << "hierarchy: project -> phase -> task (all required)\n"
 	       << "\n"
 	       << "usage:\n"
-	       << "  Manager add    project <org/repo> [field value ...]\n"
+	       << "  Manager add    project <org/repo> [field value ...] (visibility defaults private)\n"
 	       << "  Manager add    phase   <project> <title> [field value ...]\n"
 	       << "  Manager add    task    <project> <phase> <title> [field value ...]\n"
 	       << "\n"
@@ -37,9 +37,10 @@ void ShowHelp() {
 	       << "                 exits 2 when the queue is empty.\n"
 	       << "\n"
 	       << "configuration:\n"
-	       << "  Manager config get root          show the current data root\n"
-	       << "  Manager config set root <path>   set the data root\n"
-	       << "  Default root: ~/Plans\n"
+	       << "  Manager config get roots\n"
+	       << "  Manager config set root <path>   set private root (legacy alias)\n"
+	       << "  Manager config set root private|public <path>\n"
+	       << "  Default roots: private ~/Plans, public ~/OuluBSD/Plans\n"
 	       << "  Configuration: ~/.config/manager/config.json\n"
 	       << "\n"
 	       << "roadmap:\n"
@@ -66,9 +67,9 @@ void ShowHelp() {
 	       << "  Add creates a record; set replaces the text of an existing record.\n"
 	       << "\n"
 	       << "git:\n"
-	       << "  Manager git {commit,pull,push} [extra git args]\n"
-	       << "  Commands operate on the configured root. commit stages all changes\n"
-	       << "  there and generates the message from the diff.\n"
+	       << "  Manager git commit --visibility private|public\n"
+	       << "  Manager git {pull,push} --visibility private|public [extra args]\n"
+	       << "  Commands operate only on the selected root.\n"
 	       << "\n"
 	       << "issues:\n"
 	       << "  Manager issue add    <org/repo> <title> [description]\n"
@@ -92,16 +93,29 @@ void ShowHelp() {
 	       << "          decisions, verification, questions, references.\n"
 	       << "  Manager tutorial explains the workflow.\n"
 	       << "\n"
+	       << "orchestrator todos:\n"
+	       << "  Manager todo add <project> [--task <org/repo/phase/task>] [--text <text>]\n"
+	       << "                  [--priority N] [--depends-on ID[,ID...]]\n"
+	       << "  Manager todo list|next|show <project> [id]\n"
+	       << "  Manager todo activate|done|delete <project> <id>\n"
+	       << "  Manager todo set <project> <id> {text|task|priority|state} <value>\n"
+	       << "  Manager todo dependency <project> <id> {add|remove} <dependency-id>\n"
+	       << "  Manager todo note <project> <id> {add <text>|list}\n"
+	       << "  Manager todo validate <project>\n"
+	       << "  Manager todo import-tasks <destination> <source> (migration helper; copies only)\n"
+	       << "  Smaller priority numbers run first; unnumbered todos follow.\n"
+	       << "  Dependencies must be done before an item is ready or active.\n"
+	       << "\n"
 	       << "options:\n"
 	       << "  -h, --help             show this help\n"
 	       << "  -v, --verbose          verbose output\n"
 	       << "\n"
-	       << "project fields: title, description, status\n"
+	       << "project fields: title, description, status, visibility\n"
 	       << "phase fields:   title, description, status\n"
 	       << "task fields:    title, description, details, instructions, result,\n"
 	       << "                status, link-next-task, phase\n"
 	       << "\n"
-	       << "data lives under <configured-root>/<org>/<repo>/...\n";
+	       << "data lives under the visibility-routed Plans root/<org>/<repo>/...\n";
 }
 
 } // namespace
@@ -126,6 +140,8 @@ CONSOLE_APP_MAIN {
 	cmd.AddArg("search", 'q', "search task text", true, "text");
 	cmd.AddArg('g', "group pretty task output", true, "phase");
 	cmd.AddArg("group-by", 'g', "group pretty task output", true, "phase");
+	cmd.AddArg('V', "git root visibility", true, "private|public");
+	cmd.AddArg("visibility", 'V', "git root visibility", true, "private|public");
 	// verb-driven grammar: do NOT pre-declare positionals — we want every
 	// non-option token to land in GetRest() verbatim.
 	cmd.SetStopOnPositional(true);
@@ -160,6 +176,10 @@ CONSOLE_APP_MAIN {
 		if(cmd.IsArg('q') || cmd.IsArg("search")) { argv.Add("--search"); argv.Add(cmd.GetArg('q')); }
 		if(cmd.IsArg('g') || cmd.IsArg("group-by")) { argv.Add("--group-by"); argv.Add(cmd.GetArg('g')); }
 	}
+	if(argv.GetCount() >= 2 && argv[0] == "git" && (cmd.IsArg('V') || cmd.IsArg("visibility"))) {
+		argv.Add("--visibility");
+		argv.Add(cmd.GetArg('V'));
+	}
 
 	if(argv.IsEmpty()) {
 		ShowHelp();
@@ -179,18 +199,21 @@ CONSOLE_APP_MAIN {
 	}
 
 	ManagerStore store;
-	String root;
-	if(!ManagerLoadRoot(root)) { SetExitCode(1); return; }
-	store.SetRootDir(root);
+	ManagerRoots roots;
+	if(!ManagerLoadRoots(roots)) { SetExitCode(1); return; }
+	store.SetRoots(roots.private_root, roots.public_root);
 	if(!store.LoadAll()) {
-		Cerr() << "Manager: failed to load store from " << store.RootDir() << "\n";
+		Cerr() << "Manager: failed to load configured Plans roots\n";
 		SetExitCode(1);
 		return;
 	}
 
 	int rc = 0;
 
-	if(verb == "issue") {
+	if(verb == "todo") {
+		rc = CmdTodo(store, argv);
+	}
+	else if(verb == "issue") {
 		rc = CmdIssue(store, argv);
 	}
 	else if(verb == "thread") {

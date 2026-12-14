@@ -8,6 +8,7 @@ void Project::Jsonize(JsonIO& jio) {
 	   ("status", status)
 	   ("slug", slug)
 	   ("org", org)
+	   ("visibility", visibility)
 	   ;
 }
 

@@ -34,7 +34,7 @@ int CmdMemory(ManagerStore& store, const Vector<String>& args) {
 		Cerr() << "Manager: project not found: " << args[1] << "\n";
 		return 1;
 	}
-	String dir = AppendFileName(AppendFileName(store.RootDir(), project), "memory");
+	String dir = AppendFileName(store.ProjectDataDir(project), "memory");
 	if(action == "list" && args.GetCount() == 2) {
 		Vector<String> names;
 		FindFile ff(AppendFileName(dir, "*.json"));

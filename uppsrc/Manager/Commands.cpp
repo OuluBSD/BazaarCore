@@ -31,6 +31,7 @@ int ResolveTaskSeq(ManagerStore& store, const String& project_slug, const String
 void PrintProject(const Project& p) {
 	Cout() << "[" << p.slug << "] " << p.title << "\n";
 	Cout() << "    status: " << (p.status.IsEmpty() ? String("open") : p.status) << "\n";
+	Cout() << "    visibility: " << (p.visibility.IsEmpty() ? String("private") : p.visibility) << "\n";
 	if(!p.description.IsEmpty()) Cout() << "    description: " << p.description << "\n";
 }
 
@@ -58,7 +59,7 @@ void PrintTask(const Task& t) {
 
 int CmdAddProject(ManagerStore& store, const Vector<String>& args) {
 	if(args.GetCount() < 1) {
-		Cerr() << "usage: Manager add project <title> [field value ...]\n";
+		Cerr() << "usage: Manager add project <org/repo> [title|description|status|visibility value ...]\n";
 		return 1;
 	}
 
@@ -78,6 +79,7 @@ int CmdAddProject(ManagerStore& store, const Vector<String>& args) {
 	}
 	p.org = parts[0];
 	p.status = "open";
+	p.visibility = "private";
 
 	if(store.FindProject(p.slug)) {
 		Cerr() << "Manager: project with slug '" << p.slug << "' already exists\n";
@@ -90,10 +92,15 @@ int CmdAddProject(ManagerStore& store, const Vector<String>& args) {
 		if(field == "title")            { p.title = value; }
 		else if(field == "description") p.description = value;
 		else if(field == "status")      p.status = value;
+		else if(field == "visibility")  p.visibility = value;
 		else {
 			Cerr() << "Manager: unknown project field '" << field << "'\n";
 			return 1;
 		}
+	}
+	if(p.visibility != "private" && p.visibility != "public") {
+		Cerr() << "Manager: visibility must be private or public\n";
+		return 1;
 	}
 
 	if(!store.SaveProject(p)) return 1;
@@ -490,7 +497,7 @@ int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 int CmdSetProject(ManagerStore& store, const Vector<String>& args) {
 	if(args.GetCount() < 3) {
 		Cerr() << "usage: Manager set project <slug|title> <field> <value>\n"
-		       << "fields: title, description, status\n";
+		       << "fields: title, description, status, visibility\n";
 		return 1;
 	}
 	String slug = store.ResolveProjectSlug(args[0]);
@@ -511,6 +518,15 @@ int CmdSetProject(ManagerStore& store, const Vector<String>& args) {
 	}
 	else if(field == "description") p.description = value;
 	else if(field == "status")      p.status = value;
+	else if(field == "visibility") {
+		if(value != "private" && value != "public") {
+			Cerr() << "Manager: visibility must be private or public\n";
+			return 1;
+		}
+		if(!store.MoveProject(slug, value)) return 1;
+		Cout() << "project " << slug << " moved to " << value << " root\n";
+		return 0;
+	}
 	else {
 		Cerr() << "Manager: unknown project field '" << field << "'\n";
 		return 1;
