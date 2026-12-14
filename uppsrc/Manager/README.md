@@ -35,13 +35,14 @@ Task lists hide `done` tasks by default and show sequence, status and title. `--
 
 ## Orchestrator todos
 
-Todo lists belong to `personal/Orchestrator` (private) or `OuluBSD/Orchestrator` (public); Plans projects are reserved for work about their respective repositories. An item can have custom text, a task reference, or both. Its dependencies reference IDs in the same todo list. Multiple items may be active.
+Todo lists belong to `personal/Orchestrator` (private) or `OuluBSD/Orchestrator` (public); Plans projects are reserved for work about their respective repositories. An item can have custom text, a task reference, or both. Dependencies can refer to an ID in the same list or a todo in another project as `<org>/<repo>/<todo-id>`. Multiple items may be active.
 
 ```sh
 mgr todo add personal/Orchestrator --text "Investigate build failure" --priority 2
 mgr todo add personal/Orchestrator --task OuluBSD/BazaarCore/5/22 --text "Implement linked task" --depends-on 1
 mgr todo list personal/Orchestrator
 mgr todo next personal/Orchestrator
+mgr todo dependency personal/Orchestrator 13 add OuluBSD/Orchestrator/2
 mgr todo activate personal/Orchestrator 1
 mgr todo note personal/Orchestrator 1 add "Files: ...; next: ..."
 mgr todo note personal/Orchestrator 1 list
@@ -50,7 +51,7 @@ mgr todo done personal/Orchestrator 1
 mgr todo validate personal/Orchestrator
 ```
 
-All dependencies must be done before an open item is ready or activated. `next` computes a stable topological order, choosing the smallest priority number among currently available items; missing priorities follow numbered items and item ID breaks ties. `list` and `next` persist/reuse the ordered IDs in `todos/order.json`; item JSON remains authoritative, and changes to IDs, states, priorities or dependencies automatically invalidate and rebuild the cache. Corrupt caches are rebuilt; cycles and invalid dependencies prevent selection. Notes are timestamped, append-only and may be added only to an active item addressed by its ID. Task references are validated but do not mirror task status. Todo items and the rebuildable order cache are stored in the project's `todos/` directory.
+All dependencies, including cross-project ones, must be done before an open item is ready or activated. Private lists may depend on public or private todos; public lists may depend only on explicitly public projects. Cross-project cycles are detected across available linked projects. If a target Plans root or todo is unavailable on a machine, the dependency remains blocked; `todo validate` reports it without preventing other list items from being used. `next` computes a stable topological order, choosing the smallest priority number among currently available items; missing priorities follow numbered items and item ID breaks ties. `list` and `next` persist/reuse ordered IDs in `todos/order.json`; the cache signature includes cross-project todo states so completion elsewhere invalidates it. Item JSON remains authoritative, and changes to IDs, states, priorities or dependency edges rebuild the cache. Corrupt caches are rebuilt; cycles and invalid dependencies prevent selection. Notes are timestamped, append-only and may be added only to an active item addressed by its ID. Task references are validated but do not mirror task status.
 
 **Public data warning:** Todo text, references and notes in a public Plans root become public when committed/pushed. Never store secrets, private project details, private paths or private task references in public Orchestrator data. Public Orchestrator may reference only projects explicitly classified public.
 

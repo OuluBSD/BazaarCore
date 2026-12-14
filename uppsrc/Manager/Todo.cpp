@@ -22,6 +22,7 @@ struct TodoItem : Moveable<TodoItem> {
 	bool has_priority = false;
 	int priority = 0;
 	Vector<int> dependencies;
+	Vector<String> external_dependencies; // canonical org/repo/todo-id references
 	String state = "open";
 	String source_group;
 	String source_task;
@@ -37,6 +38,7 @@ struct TodoItem : Moveable<TodoItem> {
 		has_priority = o.has_priority;
 		priority = o.priority;
 		dependencies <<= o.dependencies;
+		external_dependencies <<= o.external_dependencies;
 		state = o.state;
 		source_group = o.source_group;
 		source_task = o.source_task;
@@ -45,6 +47,7 @@ struct TodoItem : Moveable<TodoItem> {
 	void Jsonize(JsonIO& json) {
 		json("seq", seq)("project", project)("task_ref", task_ref)("text", text)
 		    ("has_priority", has_priority)("priority", priority)("dependencies", dependencies)
+		    ("external_dependencies", external_dependencies)
 		    ("state", state)("source_group", source_group)("source_task", source_task)("notes", notes);
 	}
 };
@@ -123,6 +126,93 @@ bool ParseIntValue(const String& text, int& value) {
 	return true;
 }
 
+bool ParseDependencyReference(const String& reference, const String& owner_project,
+	                          String& target_project, int& target_id) {
+	if(reference.Find('/') < 0) {
+		if(!ParseIntValue(reference, target_id) || target_id <= 0) return false;
+		target_project = owner_project;
+		return true;
+	}
+	Vector<String> parts = Split(reference, '/');
+	if(parts.GetCount() != 3 || parts[0].IsEmpty() || parts[1].IsEmpty() ||
+	   !ParseIntValue(parts[2], target_id) || target_id <= 0) return false;
+	target_project = parts[0] + "/" + parts[1];
+	return true;
+}
+
+String CanonicalTodoReference(const String& project, int seq) {
+	return project + "/" + AsString(seq);
+}
+
+bool CheckDependencyVisibility(ManagerStore& store, const String& owner_project,
+	                           const String& target_project, String& error) {
+	if(!store.FindProject(target_project)) {
+		error = "dependency project not found: " + target_project;
+		return false;
+	}
+	if(store.ProjectVisibility(owner_project) == "public" && store.ProjectVisibility(target_project) != "public") {
+		error = "public todo lists may only depend on projects explicitly marked public";
+		return false;
+	}
+	return true;
+}
+
+bool LoadExternalTodo(ManagerStore& store, const String& owner_project, const String& reference,
+	                  String& target_project, int& target_id, TodoItem& item, String& error) {
+	if(!ParseDependencyReference(reference, owner_project, target_project, target_id)) {
+		error = "invalid todo dependency reference '" + reference + "' (use <org>/<repo>/<todo-id>)";
+		return false;
+	}
+	if(target_project == owner_project) {
+		error = "same-project dependencies must use a numeric todo ID";
+		return false;
+	}
+	if(!CheckDependencyVisibility(store, owner_project, target_project, error)) return false;
+	bool ok;
+	Vector<TodoItem> target_items = LoadTodos(store, target_project, ok);
+	if(!ok) { error = "cannot load dependency project " + target_project; return false; }
+	int index = FindTodo(target_items, target_id);
+	if(index < 0) {
+		error = "dependency todo not found: " + CanonicalTodoReference(target_project, target_id);
+		return false;
+	}
+	item = target_items[index];
+	return true;
+}
+
+bool TryLoadExternalTodo(ManagerStore& store, const String& owner_project, const String& reference,
+	                     String& target_project, int& target_id, TodoItem& item,
+	                     bool& missing, String& error) {
+	missing = false;
+	if(!ParseDependencyReference(reference, owner_project, target_project, target_id)) {
+		error = "invalid todo dependency reference '" + reference + "' (use <org>/<repo>/<todo-id>)";
+		return false;
+	}
+	if(target_project == owner_project) {
+		error = "same-project dependencies must use a numeric todo ID";
+		return false;
+	}
+	if(!store.FindProject(target_project)) {
+		if(store.ProjectVisibility(owner_project) == "public") {
+			error = "public todo cannot depend on a project whose visibility is unknown";
+			return false;
+		}
+		missing = true;
+		return true;
+	}
+	if(!CheckDependencyVisibility(store, owner_project, target_project, error)) return false;
+	bool ok;
+	Vector<TodoItem> target_items = LoadTodos(store, target_project, ok);
+	if(!ok) { error = "cannot load dependency project " + target_project; return false; }
+	int index = FindTodo(target_items, target_id);
+	if(index < 0) {
+		missing = true;
+		return true;
+	}
+	item = target_items[index];
+	return true;
+}
+
 bool ValidateTaskReference(ManagerStore& store, const String& owner_project, const String& ref, bool write_error) {
 	Vector<String> parts = Split(ref, '/');
 	if(parts.GetCount() != 4 || parts[0].IsEmpty() || parts[1].IsEmpty()) {
@@ -151,7 +241,7 @@ bool ValidateTaskReference(ManagerStore& store, const String& owner_project, con
 	return true;
 }
 
-bool ValidateGraph(const Vector<TodoItem>& items, String& error) {
+bool ValidateLocalGraph(const Vector<TodoItem>& items, String& error) {
 	for(int i = 0; i < items.GetCount(); i++) {
 		if(items[i].seq <= 0) {
 			error = "todo IDs must be positive";
@@ -197,12 +287,111 @@ bool ValidateGraph(const Vector<TodoItem>& items, String& error) {
 	return true;
 }
 
-bool DependenciesDone(const Vector<TodoItem>& items, const TodoItem& item) {
+struct TodoProjectSnapshot : Moveable<TodoProjectSnapshot> {
+	String project;
+	Vector<TodoItem> items;
+};
+
+int FindSnapshot(const Vector<TodoProjectSnapshot>& snapshots, const String& project) {
+	for(int i = 0; i < snapshots.GetCount(); i++)
+		if(snapshots[i].project == project) return i;
+	return -1;
+}
+
+bool ValidateTodoGraph(ManagerStore& store, const String& project,
+	                   const Vector<TodoItem>& items, String& error,
+	                   Vector<String>* unresolved = nullptr) {
+	if(!ValidateLocalGraph(items, error)) return false;
+	Vector<TodoProjectSnapshot> snapshots;
+	TodoProjectSnapshot root;
+	root.project = project;
+	for(const TodoItem& item : items) root.items.Add(item);
+	snapshots.Add(pick(root));
+	Vector<String> visiting, visited;
+
+	auto visit = [&](auto&& self, const String& current_project, int id) -> bool {
+		String key = CanonicalTodoReference(current_project, id);
+		if(FindIndex(visited, key) >= 0) return true;
+		int cycle_start = FindIndex(visiting, key);
+		if(cycle_start >= 0) {
+			String cycle;
+			for(int i = cycle_start; i < visiting.GetCount(); i++) {
+				if(!cycle.IsEmpty()) cycle << " -> ";
+				cycle << visiting[i];
+			}
+			cycle << " -> " << key;
+			error = "dependency cycle: " + cycle;
+			return false;
+		}
+
+		int snapshot_index = FindSnapshot(snapshots, current_project);
+		if(snapshot_index < 0) {
+			if(!store.FindProject(current_project)) {
+				error = "dependency project not found: " + current_project;
+				return false;
+			}
+			bool ok;
+			Vector<TodoItem> loaded = LoadTodos(store, current_project, ok);
+			if(!ok) { error = "cannot load dependency project " + current_project; return false; }
+			if(!ValidateLocalGraph(loaded, error)) return false;
+			TodoProjectSnapshot next;
+			next.project = current_project;
+			for(const TodoItem& item : loaded) next.items.Add(item);
+			snapshots.Add(pick(next));
+			snapshot_index = snapshots.GetCount() - 1;
+		}
+		int item_index = FindTodo(snapshots[snapshot_index].items, id);
+		if(item_index < 0) {
+			error = "dependency todo not found: " + key;
+			return false;
+		}
+		TodoItem item = snapshots[snapshot_index].items[item_index];
+		visiting.Add(key);
+		for(int dep : item.dependencies)
+			if(!self(self, current_project, dep)) return false;
+		for(const String& reference : item.external_dependencies) {
+			String target_project;
+			int target_id;
+			TodoItem target;
+			bool missing;
+			if(!TryLoadExternalTodo(store, current_project, reference, target_project, target_id,
+			                        target, missing, error)) return false;
+			if(missing) {
+				if(unresolved) unresolved->Add(key + " -> " + reference);
+				continue;
+			}
+			if(!self(self, target_project, target_id)) return false;
+		}
+		visiting.Drop();
+		visited.Add(key);
+		return true;
+	};
+
+	for(const TodoItem& item : items)
+		if(!visit(visit, project, item.seq)) return false;
+	return true;
+}
+
+bool ExternalDependenciesDone(ManagerStore& store, const String& project, const TodoItem& item) {
+	for(const String& reference : item.external_dependencies) {
+		String dep_project;
+		int dep_id;
+		String error;
+		TodoItem external;
+		bool missing;
+		if(!TryLoadExternalTodo(store, project, reference, dep_project, dep_id, external, missing, error) ||
+		   missing || external.state != "done") return false;
+	}
+	return true;
+}
+
+bool DependenciesDone(ManagerStore& store, const String& project,
+	                  const Vector<TodoItem>& items, const TodoItem& item) {
 	for(int dep : item.dependencies) {
 		int i = FindTodo(items, dep);
 		if(i < 0 || items[i].state != "done") return false;
 	}
-	return true;
+	return ExternalDependenciesDone(store, project, item);
 }
 
 bool BeforeTodo(const TodoItem& a, const TodoItem& b) {
@@ -211,7 +400,8 @@ bool BeforeTodo(const TodoItem& a, const TodoItem& b) {
 	return a.seq < b.seq;
 }
 
-String TodoOrderSignature(const Vector<TodoItem>& items) {
+String TodoOrderSignature(ManagerStore& store, const String& project,
+	                      const Vector<TodoItem>& items, String& error) {
 	Vector<int> indexes;
 	for(int i = 0; i < items.GetCount(); i++) indexes.Add(i);
 	Sort(indexes, [&](int a, int b) { return items[a].seq < items[b].seq; });
@@ -223,7 +413,20 @@ String TodoOrderSignature(const Vector<TodoItem>& items) {
 		Vector<int> deps = clone(item.dependencies);
 		Sort(deps);
 		for(int dep : deps) signature << dep << ',';
-		signature << ';';
+		Vector<String> external = clone(item.external_dependencies);
+		Sort(external);
+		for(const String& reference : external) {
+			String target_project;
+			int target_id;
+			TodoItem target;
+			bool missing;
+			if(!TryLoadExternalTodo(store, project, reference, target_project, target_id,
+			                        target, missing, error)) return String();
+			String state = missing ? String("unavailable") : target.state;
+			signature << "x" << reference.GetCount() << ':' << reference << ':'
+			          << state.GetCount() << ':' << state << ';';
+		}
+		signature << '|';
 	}
 	return signature;
 }
@@ -274,8 +477,9 @@ bool WriteTodoOrderCache(ManagerStore& store, const String& project, const TodoO
 
 bool GetTodoOrder(ManagerStore& store, const String& project, const Vector<TodoItem>& items,
                   Vector<int>& order, String& error) {
-	if(!ValidateGraph(items, error)) return false;
-	String signature = TodoOrderSignature(items);
+	if(!ValidateTodoGraph(store, project, items, error)) return false;
+	String signature = TodoOrderSignature(store, project, items, error);
+	if(!error.IsEmpty()) return false;
 	String cache_path = AppendFileName(TodoDir(store, project), "order.json");
 	if(FileExists(cache_path)) {
 		TodoOrderCache cached;
@@ -306,9 +510,15 @@ bool GetTodoOrder(ManagerStore& store, const String& project, const Vector<TodoI
 		if(indegree[i] == 0) ready.Add(i);
 	Vector<int> emitted;
 	while(!ready.IsEmpty()) {
-		int best_pos = 0;
-		for(int i = 1; i < ready.GetCount(); i++)
-			if(BeforeTodo(items[ready[i]], items[ready[best_pos]])) best_pos = i;
+		int best_ready_pos = -1;
+		int best_blocked_pos = -1;
+		for(int i = 0; i < ready.GetCount(); i++) {
+			int item_index = ready[i];
+			int& best_pos = ExternalDependenciesDone(store, project, items[item_index])
+			              ? best_ready_pos : best_blocked_pos;
+			if(best_pos < 0 || BeforeTodo(items[item_index], items[ready[best_pos]])) best_pos = i;
+		}
+		int best_pos = best_ready_pos >= 0 ? best_ready_pos : best_blocked_pos;
 		int best = ready[best_pos];
 		ready.Remove(best_pos);
 		emitted.Add(items[best].seq);
@@ -344,6 +554,11 @@ void PrintTodo(const Vector<TodoItem>& items, const TodoItem& item, bool verbose
 		for(int dep : item.dependencies) Cout() << " " << dep;
 		Cout() << "\n";
 	}
+	if(item.external_dependencies.GetCount()) {
+		Cout() << "    depends on projects:";
+		for(const String& dep : item.external_dependencies) Cout() << " " << dep;
+		Cout() << "\n";
+	}
 	if(verbose || item.state == "active") {
 		for(const TodoNote& note : item.notes)
 			Cout() << "    note [" << note.timestamp << "]: " << note.text << "\n";
@@ -368,9 +583,27 @@ bool ParseAddOptions(const Vector<String>& args, int start, TodoItem& item, Mana
 			else {
 				Vector<String> deps = Split(value, ',');
 				for(const String& dep : deps) {
-					int id = ScanInt(dep);
-					if(id <= 0) { Cerr() << "Manager: dependency IDs must be positive integers\n"; return false; }
-					item.dependencies.Add(id);
+					String dep_project;
+					int id;
+					if(!ParseDependencyReference(dep, item.project, dep_project, id)) {
+						Cerr() << "Manager: dependency must be an ID or <org>/<repo>/<todo-id>\n";
+						return false;
+					}
+					if(dep_project == item.project) {
+						if(FindIndex(item.dependencies, id) >= 0) { Cerr() << "Manager: duplicate dependency " << id << "\n"; return false; }
+						item.dependencies.Add(id);
+					}
+					else {
+						String error;
+						TodoItem target;
+						if(!LoadExternalTodo(store, item.project, dep, dep_project, id, target, error)) {
+							Cerr() << "Manager: " << error << "\n";
+							return false;
+						}
+						String canonical = CanonicalTodoReference(dep_project, id);
+						if(FindIndex(item.external_dependencies, canonical) >= 0) { Cerr() << "Manager: duplicate dependency " << canonical << "\n"; return false; }
+						item.external_dependencies.Add(canonical);
+					}
 				}
 			}
 		}
@@ -398,7 +631,10 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 	Vector<TodoItem> items = LoadTodos(store, project, ok);
 	if(!ok) return 1;
 	String graph_error;
-	if(!ValidateGraph(items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+	Vector<String> unresolved;
+	if(!ValidateTodoGraph(store, project, items, graph_error, &unresolved)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+	if((action == "list" || action == "next") && !unresolved.IsEmpty())
+		for(const String& ref : unresolved) Cerr() << "Manager: unresolved external dependency (blocked): " << ref << "\n";
 
 	if(action == "import-tasks") {
 		if(args.GetCount() != 3) { Cerr() << "usage: mgr todo import-tasks <destination-project> <source-project>\n"; return 1; }
@@ -454,7 +690,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 				items[from].notes.Add(pick(note));
 			}
 		}
-		if(!ValidateGraph(items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+		if(!ValidateTodoGraph(store, project, items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 		Vector<String> saved;
 		for(const TodoItem& item : items) {
 			String path = TodoPath(store, item);
@@ -476,7 +712,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		if(!ParseAddOptions(args, 2, item, store)) return 1;
 		items.Add(pick(item));
 		String error;
-		if(!ValidateGraph(items, error)) { items.Drop(); Cerr() << "Manager: " << error << "\n"; return 1; }
+		if(!ValidateTodoGraph(store, project, items, error)) { items.Drop(); Cerr() << "Manager: " << error << "\n"; return 1; }
 		if(!SaveTodo(store, items.Top())) { Cerr() << "Manager: failed to write todo\n"; return 1; }
 		Cout() << "added todo " << items.Top().seq << " to " << project << "\n";
 		return 0;
@@ -490,7 +726,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		for(int id : order) {
 			int i = FindTodo(items, id);
 			if(items[i].state == "done" && !include_done) continue;
-			Cout() << (items[i].state == "open" && DependenciesDone(items, items[i]) ? "ready " : "      ");
+			Cout() << (items[i].state == "open" && DependenciesDone(store, project, items, items[i]) ? "ready " : "      ");
 			PrintTodo(items, items[i], false);
 		}
 		return 0;
@@ -501,7 +737,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		if(!GetTodoOrder(store, project, items, order, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 		for(int id : order) {
 			int i = FindTodo(items, id);
-			if(items[i].state == "open" && DependenciesDone(items, items[i])) {
+			if(items[i].state == "open" && DependenciesDone(store, project, items, items[i])) {
 				PrintTodo(items, items[i], true);
 				return 0;
 			}
@@ -518,6 +754,11 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		if(!GetTodoOrder(store, project, items, order, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 		for(const TodoItem& item : items)
 			if(!item.task_ref.IsEmpty() && !ValidateTaskReference(store, project, item.task_ref, true)) return 1;
+		if(!unresolved.IsEmpty()) {
+			Cout() << "todo graph has unresolved external dependencies (" << unresolved.GetCount() << "); order/next keep them blocked until the target Plans data is available\n";
+			for(const String& ref : unresolved) Cout() << "  " << ref << "\n";
+			return 2;
+		}
 		Cout() << "todo dependencies and task references valid (" << items.GetCount() << " items)\n";
 		return 0;
 	}
@@ -535,7 +776,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 	if(action == "activate") {
 		if(args.GetCount() != 3) return 1;
 		if(item.state != "open") { Cerr() << "Manager: only open todo items can be activated\n"; return 1; }
-		if(!DependenciesDone(items, item)) { Cerr() << "Manager: todo dependencies must be done before activation\n"; return 1; }
+		if(!DependenciesDone(store, project, items, item)) { Cerr() << "Manager: todo dependencies must be done before activation\n"; return 1; }
 		item.state = "active";
 	}
 	else if(action == "done") {
@@ -558,7 +799,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		}
 		else if(field == "state") {
 			if(value != "open" && value != "active" && value != "done" && value != "blocked" && value != "cancelled") { Cerr() << "Manager: state must be open, active, done, blocked, or cancelled\n"; return 1; }
-			if(value == "active" && !DependenciesDone(items, item)) { Cerr() << "Manager: todo dependencies must be done before activation\n"; return 1; }
+			if(value == "active" && !DependenciesDone(store, project, items, item)) { Cerr() << "Manager: todo dependencies must be done before activation\n"; return 1; }
 			if(value == "active" && item.state != "open") { Cerr() << "Manager: only open todo items can be activated\n"; return 1; }
 			if(value == "done" && item.state != "active") { Cerr() << "Manager: only active todo items can be marked done\n"; return 1; }
 			item.state = value;
@@ -568,26 +809,66 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 	}
 	else if(action == "delete") {
 		if(args.GetCount() != 3) return 1;
-		for(const TodoItem& other : items)
-			if(FindIndex(other.dependencies, seq) >= 0) { Cerr() << "Manager: todo " << other.seq << " depends on this item\n"; return 1; }
+		String target_ref = CanonicalTodoReference(project, seq);
+		for(const Project& other_project : store.Projects()) {
+			bool other_ok;
+			Vector<TodoItem> other_items = other_project.slug == project ? clone(items) : LoadTodos(store, other_project.slug, other_ok);
+			if(other_project.slug == project) other_ok = true;
+			if(!other_ok) { Cerr() << "Manager: cannot check todo references in " << other_project.slug << "\n"; return 1; }
+			for(const TodoItem& other : other_items) {
+				if(other_project.slug == project && FindIndex(other.dependencies, seq) >= 0) {
+					Cerr() << "Manager: todo " << other.seq << " depends on this item\n";
+					return 1;
+				}
+				if(FindIndex(other.external_dependencies, target_ref) >= 0) {
+					Cerr() << "Manager: todo is referenced by another project and cannot be deleted\n";
+					return 1;
+				}
+			}
+		}
 		String path = TodoPath(store, item);
 		if(!FileDelete(path)) { Cerr() << "Manager: cannot delete " << path << "\n"; return 1; }
 		return 0;
 	}
 	else if(action == "dependency") {
-		if(args.GetCount() != 5 || (args[3] != "add" && args[3] != "remove")) { Cerr() << "usage: mgr todo dependency <project> <id> {add|remove} <dependency-id>\n"; return 1; }
-		int dep = ScanInt(args[4]);
-		if(dep <= 0 || FindTodo(items, dep) < 0) { Cerr() << "Manager: dependency todo not found\n"; return 1; }
-		int existing = FindIndex(item.dependencies, dep);
-		if(args[3] == "add") {
-			if(dep == seq || existing >= 0) { Cerr() << "Manager: duplicate or self dependency\n"; return 1; }
-			item.dependencies.Add(dep);
-			String error;
-			if(!ValidateGraph(items, error)) { item.dependencies.Remove(item.dependencies.GetCount() - 1); Cerr() << "Manager: " << error << "\n"; return 1; }
+		if(args.GetCount() != 5 || (args[3] != "add" && args[3] != "remove")) { Cerr() << "usage: mgr todo dependency <project> <id> {add|remove} <todo-id|org/repo/todo-id>\n"; return 1; }
+		String dep_project;
+		int dep_id;
+		if(!ParseDependencyReference(args[4], project, dep_project, dep_id)) {
+			Cerr() << "Manager: dependency must be an ID or <org>/<repo>/<todo-id>\n";
+			return 1;
+		}
+		if(dep_project == project) {
+			int existing = FindIndex(item.dependencies, dep_id);
+			if(args[3] == "add") {
+				if(FindTodo(items, dep_id) < 0) { Cerr() << "Manager: dependency todo not found: " << dep_id << "\n"; return 1; }
+				if(dep_id == seq || existing >= 0) { Cerr() << "Manager: duplicate or self dependency\n"; return 1; }
+				item.dependencies.Add(dep_id);
+				String error;
+				if(!ValidateTodoGraph(store, project, items, error)) { item.dependencies.Remove(item.dependencies.GetCount() - 1); Cerr() << "Manager: " << error << "\n"; return 1; }
+			}
+			else {
+				if(existing < 0) { Cerr() << "Manager: dependency not found\n"; return 1; }
+				item.dependencies.Remove(existing);
+			}
 		}
 		else {
-			if(existing < 0) { Cerr() << "Manager: dependency not found\n"; return 1; }
-			item.dependencies.Remove(existing);
+			String canonical = CanonicalTodoReference(dep_project, dep_id);
+			int existing = FindIndex(item.external_dependencies, canonical);
+			if(args[3] == "add") {
+				String error;
+				TodoItem target;
+				String resolved_project;
+				int resolved_id;
+				if(!LoadExternalTodo(store, project, canonical, resolved_project, resolved_id, target, error)) { Cerr() << "Manager: " << error << "\n"; return 1; }
+				if(existing >= 0) { Cerr() << "Manager: duplicate dependency " << canonical << "\n"; return 1; }
+				item.external_dependencies.Add(canonical);
+				if(!ValidateTodoGraph(store, project, items, error)) { item.external_dependencies.Remove(item.external_dependencies.GetCount() - 1); Cerr() << "Manager: " << error << "\n"; return 1; }
+			}
+			else {
+				if(existing < 0) { Cerr() << "Manager: dependency not found: " << canonical << "\n"; return 1; }
+				item.external_dependencies.Remove(existing);
+			}
 		}
 	}
 	else if(action == "note") {
@@ -604,7 +885,7 @@ int CmdTodo(ManagerStore& store, const Vector<String>& args) {
 		item.notes.Add(pick(note));
 	}
 	else { Cerr() << "Manager: unknown todo action " << action << "\n"; return 1; }
-	if(!ValidateGraph(items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
+	if(!ValidateTodoGraph(store, project, items, graph_error)) { Cerr() << "Manager: " << graph_error << "\n"; return 1; }
 	if(!SaveTodo(store, item)) { Cerr() << "Manager: failed to save todo " << seq << "\n"; return 1; }
 	return 0;
 }
