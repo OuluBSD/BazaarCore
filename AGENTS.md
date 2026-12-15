@@ -37,3 +37,9 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 - `staged/uppsrc/` is not refreshed when it already exists. Delete the affected `staged/<name>` directory before `uppbuilder --upstream <dir> --apply-patches`, or stale hooks survive.
 - Do not run `--make-patches` blindly. On a revision mismatch it rewrites unrelated patches (Core, CtrlCore, Draw) and creates new files for other packages. Hand-add or edit only the hunks you changed, and check them with `patch --dry-run`.
 - Verify after an update: rebuild `tests/PageCtrlCheck` from a fresh applied tree and run the CI matrix.
+
+## TUI comparison smoke tests
+- Use `patches/tui-comparison/README.md` for paired ncurses/CtrlCore smoke runs and `docs/tui/ncurses-mouse-comparison.md` for the Xvfb/xterm/tmux mouse path.
+- The mouse harness expects an existing Xvfb display `:91`; do not start, stop, or reconfigure that display from the harness.
+- Keep comparison-only probes under `patches/tui-comparison/` while developing and `staged/upptst/TuiTest01/` and `staged/upptst/TuiTest02/` for the staged U++ packages. Do not edit CtrlCore core/UI sources for these comparisons.
+- For the paired palette/default/bold comparison, use `patches/tui-comparison/run-colors.sh` and see `docs/tui/ncurses-color-attributes.md`; it records the active palette and per-cell normalized attributes.

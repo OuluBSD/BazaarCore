@@ -1,0 +1,11 @@
+description "Ncurses color and text attribute parity case";
+
+uses
+	Ctrl/Lib;
+
+file
+	main.cpp;
+
+mainconfig
+	"TUI" = "GUI TUI",
+	"GUI" = "GUI";
