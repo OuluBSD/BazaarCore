@@ -2,7 +2,6 @@
 #define _VirtualGui3D_VirtualGui3D_h_
 
 #include <Draw/Draw.h>
-#include <Vfs/Core/Core.h>
 
 
 
