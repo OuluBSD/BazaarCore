@@ -35,3 +35,28 @@ inline bool IsSubset(const Point& begin0, const Point& end0,
 {
 	return IsFilePosLessOrEqual(begin0, begin1) && IsFilePosLessOrEqual(end1, end0);
 }
+
+// 2D segment helpers (the 3D types Point3_/Size3_/Vol_/Cub_ live in OuluBSD/UppGeometry Core/Cuboid).
+Pointf Intersect(const Pointf& a, const Pointf& b, const Pointf& c, const Pointf& d);
+bool IsColliding(Pointf a, Pointf b, Pointf c, Pointf d);
+
+template <class T>
+double GetSignedArea(const T& a, const T& b, const T& c) {
+	double area = 0;
+	area += (a.x * b.y - b.x * a.y);
+	area += (b.x * c.y - c.x * b.y);
+	area += (c.x * a.y - a.x * c.y);
+	return area * 0.5;
+}
+
+template <class I, class R=typename I::Pt> R FirstCorner(const I&);
+template <> inline Point FirstCorner(const Rect& r) {return r.TopLeft();}
+
+#ifdef _WIN32
+#ifndef near
+#define near
+#endif
+#ifndef far
+#define far
+#endif
+#endif
