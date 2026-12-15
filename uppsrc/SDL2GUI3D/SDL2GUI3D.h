@@ -3,6 +3,7 @@
 
 #include <CtrlLib/CtrlLib.h>
 #include <GLDraw/GLDraw.h>
+#include <VirtualGui3D/VirtualGui3D.h>
 
 #ifdef PLATFORM_POSIX
 #include <SDL2/SDL.h>
