@@ -46,9 +46,19 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
  namespace Upp {
  
  INITIALIZE(CtrlCore)
-@@ -410,2 +441,31 @@
- class Ctrl : public Pte<Ctrl> {
- public:
+@@ -715,6 +746,8 @@
+ 
+ 	void WndInvalidateRect(const Rect& r);
+ 
++	void WndScrollView(const Rect& r, int dx, int dy);
++
+ 	void SetWndForeground();
+ 	bool IsWndForeground() const;
+ 
+@@ -1326,6 +1359,48 @@
+  bool   IsPopUp() const          { return popup; }
+ 
+ 
 +	enum TransitionMode {
 +		TRANSITION_NONE,
 +		TRANSITION_FLIP_H,
@@ -78,19 +88,6 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
 +	TimeCallback    transition_timer;
 +	void    TransitionTick();
 +public:
-@@ -715,6 +775,8 @@
- 
- 	void WndInvalidateRect(const Rect& r);
- 
-+	void WndScrollView(const Rect& r, int dx, int dy);
-+
- 	void SetWndForeground();
- 	bool IsWndForeground() const;
- 
-@@ -1326,6 +1388,19 @@
- 	bool   IsPopUp() const          { return popup; }
- 
- 
 +	// Event loop context for split Begin/Iteration/End pattern
 +	struct EventLoopContext {
 +		Ptr<Ctrl> ctrl;
