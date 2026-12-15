@@ -17,14 +17,14 @@ static void CheckCtrlTransition()
 	Ctrl ctrl;
 	ctrl.SetTransitionMode(Ctrl::TRANSITION_FLIP_H);
 	ctrl.SetTransitionCurve(Ctrl::TRANSITION_EASE_OUT_CUBIC);
-	ctrl.SetTransitionDuration(160);
+	ctrl.SetTransitionDuration(500);
 	ctrl.StartTransition();
 	Check(ctrl.IsTransitionRunning(), "StartTransition starts an enabled transition");
 	Check(ctrl.GetTransitionValue() == 0.0, "transition starts at zero");
 
 	int wait_start = msecs();
-	while(ctrl.GetTransitionValue() == 0.0 && msecs(wait_start) < 1000)
-		Ctrl::ProcessEvents();
+	while(msecs(wait_start) < 80)
+		Sleep(1);
 	Check(ctrl.GetTransitionValue() > 0.0 && ctrl.GetTransitionValue() < 1.0,
 	      "transition reports intermediate eased progress");
 

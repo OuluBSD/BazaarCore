@@ -108,6 +108,10 @@ bool Ctrl::IsTransitionRunning() const
 
 double Ctrl::GetTransitionValue() const
 {
+	if(transition_running && transition_duration_ms > 0) {
+		double progress = min(1.0, double(msecs(transition_start_ms)) / transition_duration_ms);
+		return ApplyTransitionCurve(transition_curve, progress);
+	}
 	return transition_value;
 }
 
