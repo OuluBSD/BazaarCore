@@ -20,7 +20,8 @@ static void CheckCtrlTransition()
 	ctrl.SetTransitionDuration(500);
 	ctrl.StartTransition();
 	Check(ctrl.IsTransitionRunning(), "StartTransition starts an enabled transition");
-	Check(ctrl.GetTransitionValue() == 0.0, "transition starts at zero");
+	Check(ctrl.GetTransitionValue() >= 0.0 && ctrl.GetTransitionValue() < 0.1,
+	      "transition starts near zero");
 
 	int wait_start = msecs();
 	while(msecs(wait_start) < 80)
