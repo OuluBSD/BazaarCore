@@ -46,7 +46,29 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
  namespace Upp {
  
  INITIALIZE(CtrlCore)
-@@ -715,6 +746,8 @@
+@@ -424,0 +455,11 @@
++	enum TransitionMode {
++		TRANSITION_NONE,
++		TRANSITION_FLIP_H,
++	};
++
++	enum TransitionCurve {
++		TRANSITION_LINEAR,
++		TRANSITION_EASE_IN_CUBIC,
++		TRANSITION_EASE_OUT_CUBIC,
++		TRANSITION_EASE_IN_OUT_CUBIC,
++	};
+@@ -548,0 +579,7 @@
++	TransitionMode  transition_mode = TRANSITION_NONE;
++	TransitionCurve transition_curve = TRANSITION_LINEAR;
++	int             transition_duration_ms = 0;
++	int             transition_start_ms = 0;
++	double          transition_value = 1.0;
++	bool            transition_running = false;
++	TimeCallback    transition_timer;
+@@ -599,0 +630,1 @@
++	void    TransitionTick();
+@@ -715,6 +765,8 @@
  
  	void WndInvalidateRect(const Rect& r);
  
@@ -55,7 +77,15 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
  	void SetWndForeground();
  	bool IsWndForeground() const;
  
-@@ -1326,6 +1359,19 @@
+@@ -1301,0 +1353,7 @@
++	void    SetTransitionMode(TransitionMode mode);
++	void    SetTransitionCurve(TransitionCurve curve);
++	void    SetTransitionDuration(int duration_ms);
++	void    StartTransition();
++	void    StopTransition();
++	bool    IsTransitionRunning() const;
++	double  GetTransitionValue() const;
+@@ -1326,6 +1385,19 @@
  	bool   IsPopUp() const          { return popup; }
  
  

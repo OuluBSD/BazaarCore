@@ -464,13 +464,14 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/CtrlLib.h CtrlLib_b/CtrlLib.h
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/CtrlLib.upp CtrlLib_b/CtrlLib.upp
 --- a/CtrlLib.upp	2026-10-31 17:16:38.870507800 +0200
 +++ b/CtrlLib.upp	2026-11-09 21:19:49.683964341 +0200
-@@ -4,7 +4,8 @@
+@@ -4,7 +4,9 @@
  	NOGTK;
  
  uses
 -	Ctrl/Core;
 +	Ctrl/Core,
-+	Ctrl/Ext;
++	Ctrl/Ext,
++	Ctrl/Easing;
  
  uses(POSIX) PdfDraw;
  

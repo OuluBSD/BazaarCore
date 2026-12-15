@@ -7,4 +7,4 @@ file
 	EasingTest.cpp;
 
 mainconfig
-	"" = "GUI X11 USEMALLOC";
+	"" = "GUI USEMALLOC";
