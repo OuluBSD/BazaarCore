@@ -1,7 +1,7 @@
 diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 --- a/Bytecode.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/Bytecode.cpp	2026-12-12 17:16:49.598625369 +0200
-@@ -0,0 +1,1164 @@
++++ b/Bytecode.cpp	2026-12-15 02:07:33.024124279 +0200
+@@ -0,0 +1,1184 @@
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
 +
@@ -928,27 +928,47 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +		EscIrValue a = GetExp();
 +		PassChar(')');
 +		PassChar('{');
++		// Layout: each clause is an optional test (cases only) followed by its body.
++		// Bodies fall through into the next body (C semantics), so a body jumps over
++		// the next clause's test. A failed test continues at the next clause's test.
++		// default has no test; it is taken only after every case test has failed.
 +		EscIrValue exit = CreateLabel();
-+		EscIrValue next_case = CreateLabel();
++		EscIrValue test = CreateLabel();
++		EscIrValue default_body;
++		bool has_default = false;
++		bool has_prev = false;
 +		PushLoop(exit);
 +		while(!Char('}')) {
-+			if(Id("case")) {
++			bool is_case = Id("case");
++			if(!is_case && !Id("default"))
++				ThrowError("Unexpected statement in switch block");
++			EscIrValue body = CreateLabel();
++			EscIrValue next = CreateLabel();
++			if(has_prev)
++				Emit1(EIR_JUMP, body);
++			EmitLabel(test);
++			if(is_case) {
 +				a = EmitPushVar(a);
 +				EscIrValue b = GetExp();
 +				PassChar(':');
 +				a = EmitPopVar(a, b);
-+				Emit3(EIR_JUMP_IF_INEQ, a, b, next_case);
-+				FinishSwitch();
-+				EmitLabel(next_case);
++				Emit3(EIR_JUMP_IF_INEQ, a, b, next);
 +			}
-+			else
-+			if(Id("default")) {
++			else {
 +				PassChar(':');
-+				FinishSwitch();
++				default_body = body;
++				has_default = true;
++				Emit1(EIR_JUMP, next);
 +			}
-+			else
-+				ThrowError("Unexpected statement in switch block");
++			EmitLabel(body);
++			FinishSwitch();
++			test = next;
++			has_prev = true;
 +		}
++		if(has_prev)
++			Emit1(EIR_JUMP, exit);
++		EmitLabel(test);
++		Emit1(EIR_JUMP, has_default ? default_body : exit);
 +		EmitLabel(exit);
 +		PopLoop();
 +	}
@@ -1168,7 +1188,7 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +#endif
 diff -ruN a/Bytecode.h b/Bytecode.h
 --- a/Bytecode.h	1970-01-01 02:00:00.000000000 +0200
-+++ b/Bytecode.h	2026-12-12 17:16:49.598590072 +0200
++++ b/Bytecode.h	2026-12-15 02:07:33.023922566 +0200
 @@ -0,0 +1,311 @@
 +#ifndef _Esc_Bytecode_h_
 +#define _Esc_Bytecode_h_
@@ -1482,8 +1502,8 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +
 +#endif
 diff -ruN a/EscArray.cpp b/EscArray.cpp
---- a/EscArray.cpp	2026-12-12 17:16:49.596891014 +0200
-+++ b/EscArray.cpp	2026-12-12 17:16:49.598179192 +0200
+--- a/EscArray.cpp	2026-12-15 02:07:33.016304296 +0200
++++ b/EscArray.cpp	2026-12-15 02:07:33.021503939 +0200
 @@ -29,6 +29,15 @@
  	return t;
  }
@@ -1523,8 +1543,8 @@ diff -ruN a/EscArray.cpp b/EscArray.cpp
  {
  	LTIMING("ArrayAdd");
 diff -ruN a/Esc.cpp b/Esc.cpp
---- a/Esc.cpp	2026-12-12 17:16:49.596803779 +0200
-+++ b/Esc.cpp	2026-12-12 17:16:49.598078911 +0200
+--- a/Esc.cpp	2026-12-15 02:07:33.015912171 +0200
++++ b/Esc.cpp	2026-12-15 02:07:33.020721181 +0200
 @@ -1,5 +1,7 @@
  #include <Esc/Esc.h>
  
@@ -1540,8 +1560,8 @@ diff -ruN a/Esc.cpp b/Esc.cpp
 +
 +#endif
 diff -ruN a/Esc.h b/Esc.h
---- a/Esc.h	2026-12-12 17:16:49.596837723 +0200
-+++ b/Esc.h	2026-12-12 17:16:49.598118116 +0200
+--- a/Esc.h	2026-12-15 02:07:33.016123222 +0200
++++ b/Esc.h	2026-12-15 02:07:33.020994901 +0200
 @@ -3,6 +3,13 @@
  
  #include <Core/Core.h>
@@ -1712,8 +1732,8 @@ diff -ruN a/Esc.h b/Esc.h
  
  inline // resolve overloading with Function...
 diff -ruN a/EscRun.cpp b/EscRun.cpp
---- a/EscRun.cpp	2026-12-12 17:16:49.596936411 +0200
-+++ b/EscRun.cpp	2026-12-12 17:16:49.598234326 +0200
+--- a/EscRun.cpp	2026-12-15 02:07:33.016587495 +0200
++++ b/EscRun.cpp	2026-12-15 02:07:33.021823837 +0200
 @@ -174,6 +174,8 @@
  	}
  }
@@ -1768,7 +1788,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  }
 diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 --- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/EscRunIR.cpp	2026-12-12 17:16:49.598671647 +0200
++++ b/EscRunIR.cpp	2026-12-15 02:07:33.024307758 +0200
 @@ -0,0 +1,84 @@
 +#include "Esc.h"
 +
@@ -1855,8 +1875,8 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +
 +#endif
 diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
---- a/EscStdLib.cpp	2026-12-12 17:16:49.596960917 +0200
-+++ b/EscStdLib.cpp	2026-12-12 17:16:49.598265165 +0200
+--- a/EscStdLib.cpp	2026-12-15 02:07:33.016683357 +0200
++++ b/EscStdLib.cpp	2026-12-15 02:07:33.021918186 +0200
 @@ -91,7 +91,7 @@
  }
  
@@ -1867,8 +1887,8 @@ diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
  		return esc->DoCompare(a, b, "< (sort)") < 0;
  	}
 diff -ruN a/Esc.upp b/Esc.upp
---- a/Esc.upp	2026-12-12 17:16:49.596867720 +0200
-+++ b/Esc.upp	2026-12-12 17:16:49.598151760 +0200
+--- a/Esc.upp	2026-12-15 02:07:33.016214175 +0200
++++ b/Esc.upp	2026-12-15 02:07:33.021240298 +0200
 @@ -12,6 +12,12 @@
  	EscRun.cpp,
  	EscStdLib.cpp,
@@ -1883,8 +1903,8 @@ diff -ruN a/Esc.upp b/Esc.upp
  	srcdoc.tpp,
  	Copying;
 diff -ruN a/EscValue.cpp b/EscValue.cpp
---- a/EscValue.cpp	2026-12-12 17:16:49.596985734 +0200
-+++ b/EscValue.cpp	2026-12-12 17:16:49.598295272 +0200
+--- a/EscValue.cpp	2026-12-15 02:07:33.016915428 +0200
++++ b/EscValue.cpp	2026-12-15 02:07:33.022106915 +0200
 @@ -90,6 +90,12 @@
  	return *lambda;
  }
@@ -1920,7 +1940,7 @@ diff -ruN a/EscValue.cpp b/EscValue.cpp
  	if(a.IsNumber())
 diff -ruN a/IR.h b/IR.h
 --- a/IR.h	1970-01-01 02:00:00.000000000 +0200
-+++ b/IR.h	2026-12-12 17:16:49.598742572 +0200
++++ b/IR.h	2026-12-15 02:07:33.024796887 +0200
 @@ -0,0 +1,110 @@
 +#ifndef _Esc_IR_h_
 +#define _Esc_IR_h_
@@ -2034,7 +2054,7 @@ diff -ruN a/IR.h b/IR.h
 +#endif
 diff -ruN a/IrList.inl b/IrList.inl
 --- a/IrList.inl	1970-01-01 02:00:00.000000000 +0200
-+++ b/IrList.inl	2026-12-12 17:16:49.598561258 +0200
++++ b/IrList.inl	2026-12-15 02:07:33.023734037 +0200
 @@ -0,0 +1,105 @@
 +IR(LABEL)
 +
@@ -2143,7 +2163,7 @@ diff -ruN a/IrList.inl b/IrList.inl
 +IR(ASSERT_SELF_NONVOID)
 diff -ruN a/IrVM.cpp b/IrVM.cpp
 --- a/IrVM.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/IrVM.cpp	2026-12-12 17:16:49.598702806 +0200
++++ b/IrVM.cpp	2026-12-15 02:07:33.024607968 +0200
 @@ -0,0 +1,1875 @@
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
