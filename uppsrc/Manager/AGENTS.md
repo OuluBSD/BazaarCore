@@ -17,6 +17,10 @@ When planning work for another repository, include the intended Plans checkout a
 
 ## Data model and planning
 
+### Mandatory planning before implementation
+
+For every user-authorized implementation, create or update the plan in Manager before editing code or running target build/test commands. This rule applies even when the agent designed the plan. Every concrete code change must have an actionable task in its owning project first, with outcome, scope/acceptance criteria, target files where known, and verification steps. Store reusable decisions/conventions in project memory and reference them from task instructions. For cross-repository work, create an Orchestrator todo linked to each real target task; use dependencies and priority for sequencing and never duplicate target implementation tasks in Orchestrator. Only start implementation after these records are saved. A plan-only request is not permission to change code.
+
 Task lists hide `done` by default. `--all` includes completed work, `--status open,blocked` filters statuses, `--search <text>` searches task fields and `--group-by phase` groups pretty output. `AI_AGENT=1` or `AGENT=1` selects JSON; `--raw`/`-r` and `--pretty`/`-p` override. JSON includes project and count metadata; verbose JSON includes description, details, instructions, result and `link_next_task`. Color is only emitted for terminals when `NO_COLOR` is unset.
 
 Project identity is a case-preserving `<organization>/<project>` pair, with `personal` for personal projects. Visibility is explicit project metadata and never inferred from the organization: new projects default private, public must be explicitly set. Keep path components validated and preserve existing JSON data. Projects live at `<visibility-root>/<organization>/<project>/`; project records, phases, tasks, todos and roadmap versions have separate JSON files. Tasks belong to phases, and phase/task sequence numbers are scoped to each project.
