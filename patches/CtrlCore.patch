@@ -513,8 +513,8 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/Tu
 +	SColorPaper_Write(Black());
 +	SColorText_Write(White());
 +	SColorFace_Write(Color(32, 32, 32));
-+	SColorHighlight_Write(Color(0, 90, 180));
-+	SColorHighlightText_Write(White());
++	SColorHighlight_Write(Color(211, 215, 207));
++	SColorHighlightText_Write(Black());
 +	SColorMenu_Write(Color(32, 32, 32));
 +	SColorMenuText_Write(White());
 +	SColorInfo_Write(Color(50, 50, 20));
@@ -1380,7 +1380,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiCtrl.cpp CtrlCore_b/TuiCtrl
 +	// same as any native backend hiding its caret on WM_KILLFOCUS.
 +	Point cell(0, 0);
 +	bool  visible = false;
-+	if(caretCtrl && WndCaretVisible && TuiTerminalHasFocus()) {
++	if(caretCtrl && !IsNull(caretCtrl->GetCaret()) && WndCaretVisible && TuiTerminalHasFocus()) {
 +		Rect abs = caretCtrl->GetCaret() + caretCtrl->GetScreenRect().TopLeft();
 +		Size cs = TuiCellSize();
 +		if(cs.cx > 0 && cs.cy > 0) {
@@ -1883,7 +1883,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDnD.cpp CtrlCore_b/TuiDnD.c
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDraw.cpp CtrlCore_b/TuiDraw.cpp
 --- a/TuiDraw.cpp	1970-01-01 02:00:00.000000000 +0200
 +++ b/TuiDraw.cpp	2026-09-15 22:25:44.208245700 +0300
-@@ -0,0 +1,713 @@
+@@ -0,0 +1,699 @@
 +#include <CtrlCore/CtrlCore.h>
 +
 +#ifdef PLATFORM_TUI
@@ -2577,21 +2577,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDraw.cpp CtrlCore_b/TuiDraw
 +
 +void TuiDrawFocus(Draw& w, const Rect& r, Color c)
 +{
-+	TuiDraw *td = dynamic_cast<TuiDraw*>(&w);
-+	Point off = td ? td->GetOffset() : Point(0, 0);
-+	Rect sr = r + off;
-+	Size cell_sz = TuiCellSize();
-+	if(cell_sz.cx <= 0 || cell_sz.cy <= 0) return;
-+	int x1 = max(0, sr.left / cell_sz.cx);
-+	int y1 = max(0, sr.top / cell_sz.cy);
-+	int x2 = min(TheTuiScreen().GetSize().cx - 1, (sr.right - 1) / cell_sz.cx);
-+	int y2 = min(TheTuiScreen().GetSize().cy - 1, (sr.bottom - 1) / cell_sz.cy);
-+	for(int y = y1; y <= y2; y++) {
-+		for(int x = x1; x <= x2; x++) {
-+			VTCell& cell = TheTuiScreen().At(x, y);
-+			cell.sgr |= VTCell::SGR_UNDERLINE;
-+		}
-+	}
++	// Focus must not add an underline to the rendered cells.
 +}
 +
 +END_UPP_NAMESPACE

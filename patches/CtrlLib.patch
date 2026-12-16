@@ -737,3 +737,142 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/ToolButton.cpp CtrlLib_b/ToolBu
  	Size isz = image.GetSize();
  //	Ctrl *q = GetParent()->GetParent();
  //	if(!q || !q->IsTransparent())
+diff -uNr CtrlLib_a/ScrollBar.cpp CtrlLib_b/ScrollBar.cpp
+--- a/ScrollBar.cpp
++++ b/ScrollBar.cpp
+@@ -1,4 +1,7 @@
+ #include "CtrlLib.h"
++#ifdef PLATFORM_TUI
++#include <Ctrl/Core/TuiFontSys.h>
++#endif
+ 
+ namespace Upp {
+ 
+@@ -71,7 +74,11 @@
+ {
+ 	Size sz = GetSize();
+ 	if(IsHorz()) {
+-		int cc = sz.cx > (3 + style->isleft2 + style->isright2) * style->arrowsize ? style->arrowsize : 0;
++		int arrowsize = style->arrowsize;
++#ifdef PLATFORM_TUI
++		arrowsize = TuiCellSize().cx;
++#endif
++		int cc = sz.cx > (3 + style->isleft2 + style->isright2) * arrowsize ? arrowsize : 0;
+ 		if(i == PREV)
+ 			return RectC(0, 0, cc, sz.cy);
+ 		if(i == NEXT)
+@@ -148,7 +155,11 @@
+ 	Size sz = GetSize();
+ 	Rect r;
+ 	if(IsHorz()) {
+-		cc = sz.cx > (3 + style->isleft2 + style->isright2) * style->arrowsize ? style->arrowsize : 0;
++		int arrowsize = style->arrowsize;
++#ifdef PLATFORM_TUI
++		arrowsize = TuiCellSize().cx;
++#endif
++		cc = sz.cx > (3 + style->isleft2 + style->isright2) * arrowsize ? arrowsize : 0;
+ 		r = RectC(cc, 0, sz.cx - 2 * cc, sz.cy);
+ 		if(style->isleft2)
+ 			r.right -= cc;
+@@ -186,7 +197,11 @@
+ 	int sbo = style->overthumb;
+ 	int off = GetHV(h.left, h.top);
+ 	int ts = thumbsize;
+-	if(ts < style->thumbmin)
++	int thumbmin = style->thumbmin;
++#ifdef PLATFORM_TUI
++	thumbmin = IsHorz() ? TuiCellSize().cx : TuiCellSize().cy;
++#endif
++	if(ts < thumbmin)
+ 		ts = 0;
+ 	switch(p) {
+ 	case 0:
+@@ -226,7 +241,11 @@
+ 				w.Clip(pr);
+ 				pr = style->through ? GetSize() : Slider();
+ 			}
+-			if(i != 2 || thumbsize >= style->thumbmin)
++			int thumbmin = style->thumbmin;
++#ifdef PLATFORM_TUI
++			thumbmin = IsHorz() ? TuiCellSize().cx : TuiCellSize().cy;
++#endif
++			if(i != 2 || thumbsize >= thumbmin)
+ 				ChPaint(this, w, pr, l[i][p == i ? CTRL_PRESSED : light == i && !buttons_capture ? CTRL_HOT : CTRL_NORMAL]);
+ 			if(i != 2)
+ 				w.End();
+@@ -242,6 +261,17 @@
+ 			ChPaint(this, w, 0, cc, sz.cx, sz.cy, l[0][CTRL_DISABLED]);
+ 	}
+ 	PaintButtons(w, this);
++#ifdef PLATFORM_TUI
++	for(int i = 0; i < BUTTONCOUNT; i++) {
++		Rect r = ButtonRect(i);
++		if(r.IsEmpty()) continue;
++		const char *glyph = IsHorz() ? (i == PREV || i == PREV2 ? "<" : ">")
++		                             : (i == PREV || i == PREV2 ? "^" : "v");
++		int state = ButtonVisualState(this, i);
++		Color ink = ButtonStyle(i).textcolor[state];
++		w.DrawText(r.left, r.top, glyph, Monospace(TuiCellSize().cy), ink);
++	}
++#endif
+ }
+ 
+ 
+@@ -272,6 +302,16 @@
+ }
+ 
+ bool ScrollBar::SetThumb(int _thumbpos, int _thumbsize) {
++#ifdef PLATFORM_TUI
++	int cell = IsHorz() ? TuiCellSize().cx : TuiCellSize().cy;
++	if(cell > 0) {
++		int cells = max(0, GetRange() / cell);
++		int size = min(cells, max(1, (_thumbsize + cell / 2) / cell));
++		int pos = min(max(0, cells - size), max(0, (_thumbpos + cell / 2) / cell));
++		_thumbsize = size * cell;
++		_thumbpos = pos * cell;
++	}
++#endif
+ 	int ts = thumbsize;
+ 	int tp = thumbpos;
+ 	thumbsize = _thumbsize;
+@@ -394,6 +434,19 @@
+ 	if(pagepos < 0) pagepos = 0;
+ 	int slsize = GetRange();
+ 	int mint = max(minthumb, style->thumbmin);
++#ifdef PLATFORM_TUI
++	int cell = IsHorz() ? TuiCellSize().cx : TuiCellSize().cy;
++	if(cell > 0) {
++		int cells = max(0, slsize / cell);
++		int size = totalsize <= 0 || pagesize >= totalsize ? cells :
++		           min(cells, max(1, int(((int64)cells * max(0, pagesize) + totalsize / 2) / totalsize)));
++		int travel = cells - size;
++		int logical = max(0, totalsize - pagesize);
++		int pos = logical ? int(((int64)travel * pagepos + logical / 2) / logical) : 0;
++		SetThumb(pos * cell, size * cell);
++	}
++	else
++#endif
+ 	if(totalsize <= 0)
+ 		SetThumb(0, slsize);
+ 	else {
+@@ -450,6 +503,12 @@
+ void ScrollBar::Position() {
+ 	int slsize = GetRange();
+ 	int mint = max(minthumb, style->thumbmin);
++#ifdef PLATFORM_TUI
++	int cell = IsHorz() ? TuiCellSize().cx : TuiCellSize().cy;
++	int travel = (cell > 0 ? (slsize / cell) * cell : slsize) - thumbsize;
++	pagepos = travel > 0 && totalsize > pagesize ?
++	          int(((int64)thumbpos * (totalsize - pagesize) + travel / 2) / travel) : 0;
++#else
+ 	if(slsize < mint || totalsize <= pagesize)
+ 		pagepos = 0;
+ 	else
+@@ -460,6 +519,7 @@
+ 		pagepos = iscale(thumbpos, (totalsize - pagesize), (slsize - mint));
+ 	else
+ 		pagepos = iscale(thumbpos, totalsize, slsize);
++#endif
+ 	Action();
+ 	WhenScroll();
+ }
