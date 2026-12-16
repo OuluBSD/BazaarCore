@@ -46,11 +46,20 @@ struct SDL2GUI3D : VirtualGui, VirtualGui3D {
 
 
 #if defined(PLATFORM_SDL2GUI3D)
+inline void SDL2GUI3DAppInit(int argc, char **argv, char **envptr)
+{
+#ifdef PLATFORM_WIN32
+	AppInit__(argc, (const char **)argv);
+#else
+	AppInit__(argc, (const char **)argv, (const char **)envptr);
+#endif
+}
+
 #define GUI_APP_MAIN \
 void GuiMainFn_(); \
 \
 int main(int argc, char **argv, char **envptr) {\
-	UPP::AppInit__(argc, (const char **)argv, (const char **)envptr); \
+	UPP::SDL2GUI3DAppInit(argc, argv, envptr); \
 	GUI_APP_MAIN_HOOK \
 	SDL2GUI3D gui; \
 	if(!gui.Create(Rect(0, 0, 1920, 1000), "Virtual Gui Test")) return 1; \
