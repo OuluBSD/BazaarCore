@@ -1,7 +1,23 @@
 description "\3770,128,128";
 
+flags
+	SDL2GUI3D,
+	VIRTUALGUI;
+
 uses
+	CtrlCore,
+	GLDraw,
+	VirtualGui,
 	VirtualGui3D;
+
+library(POSIX) "SDL2 SDL2main GL";
+
+library(WIN32 MSC) "SDL2.lib SDL2main.lib OpenGL32.lib";
+
+library(WIN32 (GCC | CLANG)) "SDL2.lib SDL2main.lib opengl32";
+
+pkg_config(POSIX)
+	sdl2;
 
 file
 	SDL2GUI3D.h,
@@ -10,4 +26,3 @@ file
 	Keys.cpp,
 	Event.cpp,
 	Cursor.cpp;
-

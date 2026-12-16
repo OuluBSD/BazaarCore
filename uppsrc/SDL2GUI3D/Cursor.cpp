@@ -1,3 +1,4 @@
+#include <CtrlCore/CtrlCore.h>
 #include "SDL2GUI3D.h"
 
 namespace UPP {

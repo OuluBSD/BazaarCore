@@ -1,7 +1,7 @@
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore.h
 --- a/CtrlCore.h	2026-10-31 17:16:38.861507700 +0200
 +++ b/CtrlCore.h	2026-11-09 21:19:49.637217221 +0200
-@@ -21,6 +21,28 @@
+@@ -21,6 +21,37 @@
  		#define GUIPLATFORM_INCLUDE          <Turtle/Turtle.h>
  		#define PLATFORM_TURTLE
  		#define TURTLE
@@ -10,6 +10,15 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
 +		#define GUIPLATFORM_INCLUDE          <NetDpy/NetDpy.h>
 +		#define GUIPLATFORM_NOSCROLL
 +		#define PLATFORM_NETDPY
++	#elif defined(flagSDL2GUI3D)
++		#ifndef flagVIRTUALGUI
++		#define flagVIRTUALGUI
++		#endif
++		#define GUIPLATFORM_KEYCODES_INCLUDE <VirtualGui/Keys.h>
++		#define GUIPLATFORM_INCLUDE          <SDL2GUI3D/SDL2GUI3D.h>
++		#define GUIPLATFORM_NOSCROLL
++		#define VIRTUALGUI 1
++		#define PLATFORM_SDL2GUI3D
 +		#elif defined(flagTUI)
 +		#if defined(flagVIRTUALGUI)
 +		#define GUIPLATFORM_KEYCODES_INCLUDE <VirtualGui/Keys.h>
@@ -107,7 +116,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.upp CtrlCore_b/CtrlCore.upp
 --- a/CtrlCore.upp	2026-10-31 17:16:38.861507700 +0200
 +++ b/CtrlCore.upp	2026-11-09 21:19:49.637384776 +0200
-@@ -6,13 +6,17 @@
+@@ -6,13 +6,18 @@
  	RichText,
  	Painter;
  
@@ -124,6 +133,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.upp CtrlCore_b/CtrlCo
  
 -pkg_config(POSIX !X11 !OSX !VIRTUALGUI) "gtk+-3.0 libnotify";
 +link(WIN32 & MSC & TUI) "/SUBSYSTEM:CONSOLE";
++link(WIN32 & MSC & SDL2GUI3D) "/SUBSYSTEM:CONSOLE";
  
  external_dependency(DPKG) "libfreetype-dev libx11-dev libxinerama-dev libxrender-dev libxft-dev libxdmcp-dev libfontconfig1-dev libxcb1-dev libxext-dev";
  

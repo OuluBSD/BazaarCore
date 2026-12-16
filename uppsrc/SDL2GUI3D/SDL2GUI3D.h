@@ -1,7 +1,7 @@
 #ifndef _SDL2GUI3D_SDL2GUI3D_h
 #define _SDL2GUI3D_SDL2GUI3D_h
 
-#include <CtrlLib/CtrlLib.h>
+#include <VirtualGui/VirtualGui.h>
 #include <GLDraw/GLDraw.h>
 #include <VirtualGui3D/VirtualGui3D.h>
 
@@ -13,20 +13,24 @@
 
 namespace UPP {
 	
-struct SDL2GUI3D : VirtualGui3D {
-	virtual Size        GetSize();
-	virtual dword       GetMouseButtons();
-	virtual dword       GetModKeys();
-	virtual bool        IsMouseIn();
-	virtual bool        ProcessEvent(bool *quit);
-	virtual void        WaitEvent(int ms);
-	virtual bool        IsWaitingEvent();
-	virtual void        WakeUpGuiThread();
-	virtual void        SetMouseCursor(const Image& image);
-	virtual SystemDraw& BeginDraw();
-	virtual void        CommitDraw();
+struct SDL2GUI3D : VirtualGui, VirtualGui3D {
+	dword               GetOptions() override;
+	Size                GetSize() override;
+	dword               GetMouseButtons() override;
+	dword               GetModKeys() override;
+	bool                IsMouseIn() override;
+	bool                ProcessEvent(bool *quit) override;
+	void                WaitEvent(int ms) override;
+	bool                IsWaitingEvent() override;
+	void                WakeUpGuiThread() override;
+	void                SetMouseCursor(const Image& image) override;
+	void                Quit() override;
+	SystemDraw&         BeginDraw() override;
+	void                CommitDraw() override;
 
-	virtual void        Quit();
+	bool                Poll(CtrlEvent& event) override;
+	void                SetTitle(String title) override;
+	uint32              GetTickCount() override;
 
 	SDL_Window   *win;
 	SDL_GLContext glcontext;
@@ -45,23 +49,25 @@ struct SDL2GUI3D : VirtualGui3D {
 };
 
 
+#if defined(PLATFORM_SDL2GUI3D)
 #define GUI_APP_MAIN \
 void GuiMainFn_(); \
 \
-extern "C" int main(int argc, char *argv[]) {\
-	UPP::AppInit__(argc, (const char **)argv); \
+int main(int argc, char **argv, char **envptr) {\
+	UPP::AppInit__(argc, (const char **)argv, (const char **)envptr); \
+	GUI_APP_MAIN_HOOK \
 	SDL2GUI3D gui; \
-	gui.Create(Rect(0, 0, 1920, 1000), "Virtual Gui Test"); \
+	if(!gui.Create(Rect(0, 0, 1920, 1000), "Virtual Gui Test")) return 1; \
 	VirtualGui3DPtr = &gui; \
-	Ctrl::InitFB(); \
-	Ctrl::SetDesktopSize(gui.GetSize()); \
-	GuiMainFn_(); \
-	Ctrl::ExitFB(); \
-	Ctrl::CloseTopCtrls(); \
+	UPP::RunVirtualGui(gui, GuiMainFn_); \
+	VirtualGui3DPtr = NULL; \
+	UPP::Ctrl::ShutdownThreads(); \
+	UPP::AppExit__(); \
 	return ::UPP::GetExitCode(); \
 } \
 \
 void GuiMainFn_()
+#endif
 
 
 }

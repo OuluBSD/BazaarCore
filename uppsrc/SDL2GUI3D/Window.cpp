@@ -1,3 +1,4 @@
+#include <CtrlCore/CtrlCore.h>
 #include "SDL2GUI3D.h"
 
 namespace UPP {
@@ -7,6 +8,22 @@ Size SDL2GUI3D::GetSize()
 	int w, h;
 	SDL_GetWindowSize(win, &w, &h);
 	return Size(w, h);
+}
+
+dword SDL2GUI3D::GetOptions()
+{
+	return GUI_SETMOUSECURSOR;
+}
+
+void SDL2GUI3D::SetTitle(String title)
+{
+	if(win)
+		SDL_SetWindowTitle(win, ~title);
+}
+
+uint32 SDL2GUI3D::GetTickCount()
+{
+	return SDL_GetTicks();
 }
 
 bool SDL2GUI3D::Create(const Rect& rect, const char *title)

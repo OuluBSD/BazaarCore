@@ -1,0 +1,11 @@
+description "Compile-check the selectable SDL2GUI3D backend and main hook";
+
+uses
+	CtrlLib,
+	SDL2GUI3D;
+
+file
+	SDL2GUI3DCheck.cpp;
+
+mainconfig
+	"" = "GUI SDL2GUI3D";

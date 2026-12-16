@@ -1,3 +1,4 @@
+#include <CtrlCore/CtrlCore.h>
 #include "SDL2GUI3D.h"
 
 #define LLOG(x)
@@ -40,6 +41,12 @@ bool  sdlMouseIsIn;
 bool SDL2GUI3D::IsMouseIn()
 {
 	return sdlMouseIsIn;
+}
+
+bool SDL2GUI3D::Poll(CtrlEvent&)
+{
+	// This backend currently feeds SDL input through CtrlCore's VirtualGui hooks.
+	return false;
 }
 
 dword SDL2GUI3D::GetMouseButtons()
@@ -163,7 +170,7 @@ void HandleSDLEvent(SDL_Event* event)
 			SDL_FreeSurface(screen);
 			screen = CreateScreen(width, height, bpp, videoflags);
 			ASSERT(screen);
-			Ctrl::SetFramebufferSize(Size(width, height));
+			Ctrl::SetDesktopSize(Size(width, height));
 		}
 			break;
 		case SDL_VIDEOEXPOSE: //SDL_ExposeEvent
