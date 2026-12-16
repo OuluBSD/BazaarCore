@@ -263,7 +263,7 @@ jobs:
         env:
           VCPKG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          vcpkg install zlib:x64-windows xxhash:x64-windows lz4:x64-windows pcre2:x64-windows libpng:x64-windows libjpeg-turbo:x64-windows sdl2:x64-windows libtess2:x64-windows
+          vcpkg install zlib:x64-windows xxhash:x64-windows lz4:x64-windows pcre2:x64-windows libpng:x64-windows libjpeg-turbo:x64-windows sdl2:x64-windows libtess2:x64-windows-static
           vcpkg integrate install
           copy /y "C:\vcpkg\installed\x64-windows\lib\libz.lib" "C:\vcpkg\installed\x64-windows\lib\zs.lib"
           copy /y "C:\vcpkg\installed\x64-windows\lib\libz.lib" "C:\vcpkg\installed\x64-windows\lib\libzs.lib"
@@ -280,8 +280,8 @@ jobs:
           if exist "C:\vcpkg\installed\x64-windows\debug\lib\libpng16d.lib" (
             copy /y "C:\vcpkg\installed\x64-windows\debug\lib\libpng16d.lib" "C:\vcpkg\installed\x64-windows\debug\lib\png.lib"
           )
-          echo INCLUDE=C:\vcpkg\installed\x64-windows\include;%INCLUDE%>>%GITHUB_ENV%
-          echo LIB=C:\vcpkg\installed\x64-windows\lib;C:\vcpkg\installed\x64-windows\debug\lib;%LIB%>>%GITHUB_ENV%
+          echo INCLUDE=C:\vcpkg\installed\x64-windows-static\include;C:\vcpkg\installed\x64-windows\include;%INCLUDE%>>%GITHUB_ENV%
+          echo LIB=C:\vcpkg\installed\x64-windows-static\lib;C:\vcpkg\installed\x64-windows-static\debug\lib;C:\vcpkg\installed\x64-windows\lib;C:\vcpkg\installed\x64-windows\debug\lib;%LIB%>>%GITHUB_ENV%
           echo C:\vcpkg\installed\x64-windows\bin>>%GITHUB_PATH%
 
 

@@ -55,11 +55,19 @@ inline void SDL2GUI3DAppInit(int argc, char **argv, char **envptr)
 #endif
 }
 
+#ifdef PLATFORM_WIN32
+#define SDL2GUI3D_MAIN_SIGNATURE int main(int argc, char **argv)
+#define SDL2GUI3D_APP_INIT UPP::SDL2GUI3DAppInit(argc, argv, NULL)
+#else
+#define SDL2GUI3D_MAIN_SIGNATURE int main(int argc, char **argv, char **envptr)
+#define SDL2GUI3D_APP_INIT UPP::SDL2GUI3DAppInit(argc, argv, envptr)
+#endif
+
 #define GUI_APP_MAIN \
 void GuiMainFn_(); \
 \
-int main(int argc, char **argv, char **envptr) {\
-	UPP::SDL2GUI3DAppInit(argc, argv, envptr); \
+SDL2GUI3D_MAIN_SIGNATURE {\
+	SDL2GUI3D_APP_INIT; \
 	GUI_APP_MAIN_HOOK \
 	SDL2GUI3D gui; \
 	if(!gui.Create(Rect(0, 0, 1920, 1000), "Virtual Gui Test")) return 1; \
