@@ -48,14 +48,14 @@ struct SDL2GUI3D : VirtualGui, VirtualGui3D {
 #if defined(PLATFORM_SDL2GUI3D)
 inline void SDL2GUI3DAppInit(int argc, char **argv, char **envptr)
 {
-#ifdef PLATFORM_WIN32
+#ifdef _WIN32
 	AppInit__(argc, (const char **)argv);
 #else
 	AppInit__(argc, (const char **)argv, (const char **)envptr);
 #endif
 }
 
-#ifdef PLATFORM_WIN32
+#ifdef _WIN32
 #define SDL2GUI3D_MAIN_SIGNATURE int main(int argc, char **argv)
 #define SDL2GUI3D_APP_INIT UPP::SDL2GUI3DAppInit(argc, argv, NULL)
 #else
