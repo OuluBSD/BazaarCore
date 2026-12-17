@@ -31,7 +31,7 @@ int CmdListTasks    (ManagerStore& store, const Vector<String>& args);
 
 int CmdSetProject (ManagerStore& store, const Vector<String>& args);
 int CmdSetPhase   (ManagerStore& store, const Vector<String>& args);
-int CmdSetTask    (ManagerStore& store, const Vector<String>& args);
+int CmdSetTask    (ManagerStore& store, const Vector<String>& args, bool quiet = false);
 
 int CmdPrintProject (ManagerStore& store, const Vector<String>& args);
 int CmdPrintPhase   (ManagerStore& store, const Vector<String>& args);

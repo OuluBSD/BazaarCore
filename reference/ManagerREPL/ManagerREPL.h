@@ -29,7 +29,7 @@ public:
 	int  Execute(const Vector<String>& argv);
 
 	// Splits a line into tokens. Quoted strings are single tokens; '/' stays part of a token.
-	static Vector<String> Tokenize(const String& line);
+	static Vector<String> Tokenize(const String& line, bool& valid);
 
 private:
 	struct Context {

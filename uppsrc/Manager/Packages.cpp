@@ -3,7 +3,7 @@
 NAMESPACE_UPP
 
 static bool IsSkippedDir(const String& name) {
-	return name == "patches" || name == "bin" || name == "out"
+	return name == "staged" || name == "patches" || name == "bin" || name == "out"
 	    || name == "build" || name == ".git" || name.StartsWith(".");
 }
 
@@ -267,90 +267,120 @@ int CmdSetPackage(ManagerStore& store, const Vector<String>& args) {
 	return 0;
 }
 
+// Scans one repository directory for <title>/<title>.upp packages of one project.
+// Adds only packages that are not yet known; never overwrites existing values.
+static void ScanRepo(ManagerStore& store, const String& slug, const String& repo_dir, bool dry,
+                     Index<String>& seen, int& added, int& existing)
+{
+	Vector<String> stack;
+	stack.Add(String());   // relative paths; "" = repo root
+	while(!stack.IsEmpty()) {
+		String rel = stack.Pop();
+		String dir = rel.IsEmpty() ? repo_dir : AppendFileName(repo_dir, rel);
+		if(!rel.IsEmpty()) {
+			String title = GetFileName(dir);
+			String upp = AppendFileName(dir, title + ".upp");
+			if(!title.IsEmpty() && FileExists(upp)) {
+				String key = slug + "/" + title;
+				if(store.FindPackage(slug, title) || seen.Find(key) >= 0) {
+					existing++;
+				}
+				else {
+					Package pk;
+					pk.title = title;
+					pk.project = slug;
+					pk.path = rel;
+					String desc, color;
+					ManagerReadUpp(upp, desc, color);
+					pk.description = desc;
+					pk.color = color;
+					seen.Add(key);
+					if(dry)
+						Cout() << "would add " << slug << " " << rel << "\n";
+					else if(store.SavePackage(pk))
+						Cout() << "added " << slug << " " << rel << "\n";
+					else {
+						Cerr() << "Manager: failed to save package " << slug << "/" << title << "\n";
+						return;
+					}
+					added++;
+				}
+			}
+		}
+		if(rel.IsEmpty() || SlashDepth(rel) < 8) {
+			FindFile sub(AppendFileName(dir, "*"));
+			while(sub) {
+				if(sub.IsDirectory() && !IsSkippedDir(sub.GetName())) {
+					String child = rel.IsEmpty() ? sub.GetName() : rel + "/" + sub.GetName();
+					stack.Add(child);
+				}
+				sub.Next();
+			}
+		}
+	}
+}
+
 int CmdScanPackages(ManagerStore& store, const Vector<String>& args) {
 	bool dry = false;
-	for(const String& a : args) {
+	String root_dir, project;
+	for(int i = 0; i < args.GetCount(); i++) {
+		const String& a = args[i];
 		if(a == "--dry-run") dry = true;
+		else if(a == "--root" && i + 1 < args.GetCount()) root_dir = args[++i];
+		else if(a == "--project" && i + 1 < args.GetCount()) project = args[++i];
 		else if(a != "packages" && a != "package") {
-			Cerr() << "usage: Manager scan packages [--dry-run]\n";
+			Cerr() << "usage: Manager scan packages [--dry-run] [--root <repo-dir> --project <slug>]\n";
 			return 1;
 		}
 	}
-	int added = 0, existing = 0, repos_not_in_manager = 0;
+
+	int added = 0, existing = 0, skipped = 0;
 	Index<String> seen;   // project/title pairs seen in this run, so a dry run matches a real one
-	Vector<ManagerScanRoot> roots;
-	if(!ManagerLoadScanRoots(roots))
-		return 1;
-	if(roots.IsEmpty()) {
-		Cerr() << "Manager: no scan roots; add one with: Manager config scan add <dir> <org>\n";
-		return 1;
+
+	if(!root_dir.IsEmpty() || !project.IsEmpty()) {
+		// explicit repo root: scan only one project per invocation; dry-run is optional.
+		if(root_dir.IsEmpty() || project.IsEmpty()) {
+			Cerr() << "Manager: an explicit root needs --root <repo-dir> and --project <slug>\n";
+			return 1;
+		}
+		String slug = store.ResolveProjectSlug(project);
+		if(slug.IsEmpty()) {
+			Cerr() << "Manager: project '" << project << "' not found\n";
+			return 1;
+		}
+		if(!DirectoryExists(root_dir)) {
+			Cerr() << "Manager: repo root '" << root_dir << "' is not a directory\n";
+			return 1;
+		}
+		ScanRepo(store, slug, NormalizePath(root_dir), dry, seen, added, existing);
 	}
-	for(const ManagerScanRoot& root : roots) {
-		String base = root.dir;
-		if(!DirectoryExists(base))
-			continue;
-		FindFile repos(AppendFileName(base, "*"));
-		while(repos) {
-			if(repos.IsDirectory() && !IsSkippedDir(repos.GetName())) {
-				String repo_name = repos.GetName();
-				String org = root.org;
-				String slug = org + "/" + repo_name;
-				if(!store.FindProject(slug)) {
-					repos_not_in_manager++;
+	else {
+		Vector<ManagerScanRoot> roots;
+		if(!ManagerLoadScanRoots(roots))
+			return 1;
+		if(roots.IsEmpty()) {
+			Cerr() << "Manager: no scan roots; add one with: Manager config scan add <dir> <org>\n";
+			return 1;
+		}
+		for(const ManagerScanRoot& root : roots) {
+			if(!DirectoryExists(root.dir))
+				continue;
+			FindFile repos(AppendFileName(root.dir, "*"));
+			while(repos) {
+				if(repos.IsDirectory() && !IsSkippedDir(repos.GetName())) {
+					String slug = root.org + "/" + repos.GetName();
+					if(store.FindProject(slug))
+						ScanRepo(store, slug, AppendFileName(root.dir, repos.GetName()), dry, seen, added, existing);
+					else
+						skipped++;
 				}
-				else {
-					// walk the repo for <title>/<title>.upp, depth-limited
-					Vector<String> stack;
-					stack.Add(String());   // relative paths, "" = repo root
-					while(!stack.IsEmpty()) {
-						String rel = stack.Pop();
-						String dir = rel.IsEmpty() ? AppendFileName(base, repo_name) : AppendFileName(AppendFileName(base, repo_name), rel);
-						if(!rel.IsEmpty()) {
-							String title = GetFileName(dir);
-							if(FileExists(AppendFileName(dir, title + ".upp"))) {
-								if(store.FindPackage(slug, title) || seen.Find(slug + "/" + title) >= 0) {
-									existing++;
-								}
-								else {
-									Package pk;
-									pk.title = title;
-									pk.project = slug;
-									pk.path = rel;
-									String desc, color;
-									ManagerReadUpp(AppendFileName(dir, title + ".upp"), desc, color);
-									pk.description = desc;
-									pk.color = color;
-									seen.Add(slug + "/" + title);
-									if(dry) {
-										Cout() << "would add " << slug << " " << rel << "\n";
-									}
-									else {
-										if(!store.SavePackage(pk))
-											return 1;
-										Cout() << "added " << slug << " " << rel << "\n";
-									}
-									added++;
-								}
-							}
-						}
-						if(SlashDepth(rel) < 8) {
-							FindFile sub(AppendFileName(dir, "*"));
-							while(sub) {
-								if(sub.IsDirectory() && !IsSkippedDir(sub.GetName())) {
-									String child = rel.IsEmpty() ? sub.GetName() : rel + "/" + sub.GetName();
-									stack.Add(child);
-								}
-								sub.Next();
-							}
-						}
-					}
-				}
+				repos.Next();
 			}
-			repos.Next();
 		}
 	}
+
 	Cout() << (dry ? "dry run: " : "") << added << (dry ? " would be added" : " added")
-	       << ", " << existing << " already known, " << repos_not_in_manager
+	       << ", " << existing << " already known, " << skipped
 	       << " repositories not in Manager (skipped)\n";
 	return 0;
 }
