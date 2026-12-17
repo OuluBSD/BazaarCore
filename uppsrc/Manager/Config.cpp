@@ -8,8 +8,15 @@ struct ManagerConfig {
     void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots); }
 };
 
+// Machine-local only: scan roots are never kept in the repository.
+// One shared path for every Manager binary (CLI, REPL, ManagerApp GUI and TUI).
+// ConfigFile("") is keyed by the executable name, so it cannot be used for the
+// shared path; it is still read as a fallback for configs written by older builds.
 String ManagerConfigPath() {
-    // Machine-local only: scan roots are never kept in the repository.
+    return AppendFileName(AppendFileName(AppendFileName(GetHomeDirectory(), ".config"), "u++"), "manager/config.json");
+}
+
+static String LegacyConfigPath() {
     return AppendFileName(ConfigFile(""), "config.json");
 }
 
@@ -21,7 +28,12 @@ static String ExpandRoot(String path) {
 
 static bool ReadConfig(ManagerConfig& cfg) {
     String path = ManagerConfigPath();
-    if(!FileExists(path)) return true;
+    if(!FileExists(path)) {
+        String legacy = LegacyConfigPath();
+        if(!FileExists(legacy))
+            return true;
+        path = legacy;   // read-only fallback; the next write goes to ManagerConfigPath()
+    }
     if(!LoadFromJson(cfg, LoadFile(path))) {
         Cerr() << "Manager: invalid configuration: " << path << "\n";
         return false;
