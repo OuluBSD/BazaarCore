@@ -16,6 +16,7 @@ void ShowHelp() {
 	       << "\n"
 	       << "  Manager scan    packages [--dry-run]           add new <title>/<title>.upp packages\n"
 	       << "  Manager list    package <project>              packages by priority score\n"
+	       << "  Manager list    open [flags]                   open tasks across all projects by priority\n"
 	       << "  Manager print   package <project> <idx|title>\n"
 	       << "  Manager set     package <project> <idx|title> <field> <value> [note]\n"
 	       << "  Manager sync    package <project> [<title>]    write description/colour to .upp\n"
@@ -24,11 +25,13 @@ void ShowHelp() {
 	       << "  Manager remove phase   <project> <idx|title>\n"
 	       << "  Manager remove task    <project> <phase> <idx|title>\n"
 	       << "\n"
-		       << "  Manager list   project\n"
-		       << "  Manager list   phase   <project>\n"
+	       << "  Manager list   project\n"
+	       << "  Manager list   phase   <project>\n"
 	       << "  Manager list   task    <project> [<phase>] [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n"
 	       << "                 hides done tasks; shows title/status only by default\n"
 	       << "                 AI_AGENT/AGENT env selects JSON; --verbose adds descriptions\n"
+	       << "  Manager list   open    [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n"
+	       << "                 sorts by urgency + strategy; open linked predecessors block successors\n"
 	       << "\n"
 	       << "  Manager set    project <slug|title>            <field> <value>\n"
 	       << "  Manager set    phase   <project> <idx|title>   <field> <value>\n"
@@ -106,7 +109,7 @@ void ShowHelp() {
 	       << "project fields: title, description, status\n"
 	       << "phase fields:   title, description, status\n"
 	       << "task fields:    title, description, details, instructions, result,\n"
-	       << "                status, link-next-task, phase\n"
+	       << "                status, link-next-task, phase, urgency, participation\n"
 	       << "\n"
 	       << "data lives under <configured-root>/<org>/<repo>/...\n";
 }
@@ -154,7 +157,8 @@ CONSOLE_APP_MAIN {
 	// The general parser consumes options even when they precede the command;
 	// forward task-list switches to its command-level option handling.
 	bool task_list = argv.GetCount() >= 2 && argv[0] == "list" && argv[1] == "task";
-	if(task_list) {
+	bool open_task_list = argv.GetCount() >= 2 && argv[0] == "list" && argv[1] == "open";
+	if(task_list || open_task_list) {
 		if(cmd.IsArg('a') || cmd.IsArg("all")) argv.Add("--all");
 		if(cmd.IsArg('p') || cmd.IsArg("pretty")) argv.Add("--pretty");
 		if(cmd.IsArg('r') || cmd.IsArg("raw")) argv.Add("--raw");
@@ -232,7 +236,8 @@ CONSOLE_APP_MAIN {
 		bool is_phase   = (kind == "phase"   || kind == "phases");
 		bool is_task    = (kind == "task"    || kind == "tasks");
 		bool is_package = (kind == "package" || kind == "packages");
-		if(!is_project && !is_phase && !is_task && !is_package) {
+		bool is_open    = (kind == "open");
+		if(!is_project && !is_phase && !is_task && !is_package && !(verb == "list" && is_open)) {
 			Cerr() << "Manager: unknown kind '" << kind << "' (expected project, phase, task or package)\n";
 			SetExitCode(1);
 			return;
@@ -258,7 +263,8 @@ CONSOLE_APP_MAIN {
 			     :            CmdRemoveTask(store, argv);
 		}
 		else if(verb == "list") {
-			rc = is_project ? CmdListProjects(store, argv)
+			rc = is_open ? CmdListOpen(store, argv)
+			     : is_project ? CmdListProjects(store, argv)
 			     : is_phase ? CmdListPhases(store, argv)
 			     :            CmdListTasks(store, argv);
 		}

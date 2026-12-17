@@ -173,6 +173,13 @@ int CmdAddTask(ManagerStore& store, const Vector<String>& args) {
 		else if(field == "instructions") t.instructions = value;
 		else if(field == "result")      t.result = value;
 		else if(field == "status")      t.status = value;
+		else if(field == "participation") {
+			if(!IsValidTaskParticipation(value)) {
+				Cerr() << "Manager: participation must be agent-doable, human-operator-required, or human-only\n";
+				return 1;
+			}
+			t.participation = value;
+		}
 		else if(field == "urgency") {
 			int n = ScanInt(value);
 			if(n < 0 || n > 5) { Cerr() << "Manager: urgency must be 1-5 (0 clears)\n"; return 1; }
@@ -194,7 +201,7 @@ int CmdAddTask(ManagerStore& store, const Vector<String>& args) {
 		}
 	}
 
-	if(!store.SaveTask(t)) return 1;
+	if(!store.SaveTask(t) || !store.LoadAll()) return 1;
 	Cout() << "added task " << t.seq << " \"" << t.title << "\" to project "
 	       << project_slug << " phase " << phase_seq << "\n";
 	return 0;
@@ -386,6 +393,7 @@ int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 			row.Add("phase", t->phase_seq);
 			row.Add("title", t->title);
 			row.Add("status", t->status.IsEmpty() ? String("open") : t->status);
+			row.Add("participation", t->participation);
 			if(verbose) {
 				row.Add("description", t->description);
 				row.Add("details", t->details);
@@ -415,9 +423,131 @@ int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 			Cout() << "\033[1m[" << t->seq << "]\033[0m \033[30;" << bg << "m " << status << " \033[0m ";
 		else
 			Cout() << "[" << t->seq << "] [" << status << "] ";
-		Cout() << t->title << "\n";
+		Cout() << t->title << " [" << t->participation << "]\n";
 		if(verbose && !t->description.IsEmpty())
 			Cout() << "    " << t->description << "\n";
+	}
+	return 0;
+}
+
+int CmdListOpen(ManagerStore& store, const Vector<String>& args)
+{
+	bool all = false, pretty = false, raw = false, verbose = false;
+	for(const String& arg : args) {
+		if(arg == "-a" || arg == "--all") all = true;
+		else if(arg == "-p" || arg == "--pretty") pretty = true;
+		else if(arg == "-r" || arg == "--raw") raw = true;
+		else if(arg == "-v" || arg == "--verbose" || arg == "-d" || arg == "--description") verbose = true;
+		else {
+			Cerr() << "usage: Manager list open [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n";
+			return 1;
+		}
+	}
+	if(pretty && raw) {
+		Cerr() << "Manager: choose at most one of --pretty or --raw\n";
+		return 1;
+	}
+
+	struct OpenTaskRow : Moveable<OpenTaskRow> {
+		const Project* project = nullptr;
+		const Task* task = nullptr;
+		int project_order = 0;
+		int score = 0;
+		int urgency = 5;
+		int strategy = 5;
+		String effective_status;
+		Vector<String> blocked_by;
+	};
+
+	Vector<OpenTaskRow> rows;
+	const Vector<Project>& projects = store.Projects();
+	for(int project_order = 0; project_order < projects.GetCount(); project_order++) {
+		const Project& project = projects[project_order];
+		Vector<const Task*> tasks = store.TasksFor(project.slug);
+		for(const Task* task : tasks) {
+			String stored_status = task->status.IsEmpty() ? String("open") : task->status;
+			if(!all && stored_status == "done")
+				continue;
+			OpenTaskRow& row = rows.Add();
+			row.project = &project;
+			row.task = task;
+			row.project_order = project_order;
+			row.score = ManagerPriorityScore(project, *task);
+			row.urgency = task->urgency >= 1 && task->urgency <= 5 ? task->urgency : 5;
+			row.strategy = project.strategy >= 1 && project.strategy <= 5 ? project.strategy : 5;
+			row.effective_status = stored_status;
+			if(stored_status != "done") {
+				for(const Task* predecessor : tasks)
+					if(predecessor->seq != task->seq && predecessor->link_next_task == task->seq &&
+					   (predecessor->status.IsEmpty() || predecessor->status != "done"))
+						row.blocked_by.Add(project.slug + ":" + AsString(predecessor->seq));
+				if(!row.blocked_by.IsEmpty())
+					row.effective_status = "blocked";
+			}
+		}
+	}
+	Sort(rows, [](const OpenTaskRow& a, const OpenTaskRow& b) {
+		if(a.score != b.score) return a.score < b.score;
+		if(a.project_order != b.project_order) return a.project_order < b.project_order;
+		if(a.task->phase_seq != b.task->phase_seq) return a.task->phase_seq < b.task->phase_seq;
+		return a.task->seq < b.task->seq;
+	});
+
+	String agent = GetEnv("AI_AGENT");
+	if(agent.IsEmpty()) agent = GetEnv("AGENT");
+	bool agent_mode = !agent.IsEmpty() && agent != "0" && agent != "false" && agent != "no";
+	if(!pretty && !raw) raw = agent_mode;
+	else if(pretty) raw = false;
+
+	if(raw) {
+		ValueArray out;
+		for(const OpenTaskRow& row : rows) {
+			ValueMap item;
+			item.Add("project", row.project->slug);
+			item.Add("phase", row.task->phase_seq);
+			item.Add("seq", row.task->seq);
+			item.Add("title", row.task->title);
+			item.Add("status", row.effective_status);
+			item.Add("participation", row.task->participation);
+			item.Add("stored_status", row.task->status.IsEmpty() ? String("open") : row.task->status);
+			item.Add("urgency", row.urgency);
+			item.Add("strategy", row.strategy);
+			item.Add("score", row.score);
+			ValueArray blockers;
+			for(const String& blocked_by : row.blocked_by)
+				blockers.Add(blocked_by);
+			item.Add("blocked_by", blockers);
+			if(verbose) {
+				item.Add("description", row.task->description);
+				item.Add("details", row.task->details);
+				item.Add("instructions", row.task->instructions);
+			}
+			out.Add(item);
+		}
+		Cout() << AsJSON(out, true) << "\n";
+		return 0;
+	}
+
+	if(rows.IsEmpty()) {
+		Cout() << "no open tasks across projects\n";
+		return 0;
+	}
+	for(const OpenTaskRow& row : rows) {
+		Cout() << "[" << row.task->seq << "] [" << row.effective_status << "] score=" << row.score
+		       << " urgency=" << row.urgency << " strategy=" << row.strategy << " "
+	       << row.project->slug << " phase " << row.task->phase_seq << ": " << row.task->title
+	       << " [" << row.task->participation << "]";
+		if(!row.blocked_by.IsEmpty()) {
+			Cout() << " (blocked by ";
+			for(int i = 0; i < row.blocked_by.GetCount(); i++) {
+				if(i) Cout() << ", ";
+				Cout() << row.blocked_by[i];
+			}
+			Cout() << ")";
+		}
+		Cout() << "\n";
+		if(verbose && !row.task->description.IsEmpty())
+			Cout() << "    " << row.task->description << "\n";
 	}
 	return 0;
 }
@@ -506,7 +636,7 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args, bool quiet) {
 	if(args.GetCount() < 5) {
 		Cerr() << "usage: Manager set task <project> <phase> <idx|title> <field> <value>\n"
 		       << "fields: title, description, details, instructions, result, status,\n"
-		       << "        link-next-task, phase, urgency\n";
+	       << "        link-next-task, phase, urgency, participation\n";
 		return 1;
 	}
 	String project_slug = store.ResolveProjectSlug(args[0]);
@@ -542,6 +672,13 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args, bool quiet) {
 	else if(field == "instructions") t.instructions = value;
 	else if(field == "result")      t.result = value;
 	else if(field == "status")      t.status = value;
+	else if(field == "participation") {
+		if(!IsValidTaskParticipation(value)) {
+			Cerr() << "Manager: participation must be agent-doable, human-operator-required, or human-only\n";
+			return 1;
+		}
+		t.participation = value;
+	}
 	else if(field == "urgency") {
 			int n = ScanInt(value);
 			if(n < 0 || n > 5) { Cerr() << "Manager: urgency must be 1-5 (0 clears)\n"; return 1; }
@@ -563,7 +700,7 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args, bool quiet) {
 		return 1;
 	}
 
-	if(!store.SaveTask(t)) return 1;
+	if(!store.SaveTask(t) || !store.LoadAll()) return 1;
 	if(!quiet)
 		Cout() << "task " << seq << " in " << project_slug << "/" << phase_seq
 		       << ": " << field << " = " << value << "\n";
@@ -589,6 +726,7 @@ void PrintTaskFull(const Task& t) {
 	Cout() << "  details: " << OrEmpty(t.details) << "\n";
 	Cout() << "  instructions: " << OrEmpty(t.instructions) << "\n";
 	Cout() << "  result: " << OrEmpty(t.result) << "\n";
+	Cout() << "  participation: " << t.participation << "\n";
 	Cout() << "  link-next-task: " << (t.link_next_task > 0 ? AsString(t.link_next_task) : String("none")) << "\n";
 	Cout() << "  phase: " << t.phase_seq << "\n";
 }

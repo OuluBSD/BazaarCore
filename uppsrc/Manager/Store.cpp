@@ -149,6 +149,10 @@ bool ManagerStore::LoadProject(const String& slug) {
 					Cerr() << "Manager: malformed JSON in " << path << "\n";
 					return false;
 				}
+				if(!IsValidTaskParticipation(t.participation)) {
+					Cerr() << "Manager: invalid task participation in " << path << "\n";
+					return false;
+				}
 				t.project = slug;
 				tasks.Add(t);
 			}
@@ -304,6 +308,10 @@ int ManagerStore::NextPhaseSeq(const String& project_slug) const {
 // ---------- Tasks ----------
 
 bool ManagerStore::SaveTask(const Task& t) {
+	if(!IsValidTaskParticipation(t.participation)) {
+		Cerr() << "Manager: participation must be agent-doable, human-operator-required, or human-only\n";
+		return false;
+	}
 	String dir = TasksDir(t.project);
 	if(!RealizeDirectory(dir)) {
 		Cerr() << "Manager: failed to create " << dir << "\n";

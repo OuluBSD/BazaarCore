@@ -42,6 +42,7 @@ public:
 	bool SetTaskStatus(const NavNode& n, const String& status);
 	bool SetTaskUrgency(const NavNode& n, int urgency);
 	bool SetTaskResult(const NavNode& n, const String& result);
+	bool SetTaskParticipation(const NavNode& n, const String& value);
 	bool SetPackageScale(const NavNode& n, bool strategy, int value);
 	bool SetPackageStatus(const NavNode& n, const String& status);
 	bool SetProjectStrategy(const String& slug, int value);

@@ -2,6 +2,85 @@
 #include <Manager/Manager.h>
 #include "NavModel.h"
 
+static int RunTask80Checks()
+{
+	String root = GetEnv("MANAGER_TASK80_TEST_ROOT");
+	if(root.IsEmpty()) {
+		Cerr() << "MANAGER_TASK80_TEST_ROOT is required\n";
+		return 1;
+	}
+	auto check = [](bool ok, const char *what) {
+		if(!ok) Cerr() << "FAIL: " << what << "\n";
+		return ok;
+	};
+	ManagerStore store;
+	store.SetRootDir(root);
+	Project project;
+	project.slug = "task80/repo";
+	project.org = "task80";
+	project.title = "repo";
+	project.status = "open";
+	if(!check(store.SaveProject(project), "save fixture project")) return 1;
+	Phase phase;
+	phase.seq = 1;
+	phase.project = project.slug;
+	phase.title = "phase";
+	phase.slug = "phase";
+	phase.status = "open";
+	if(!check(store.SavePhase(phase), "save fixture phase")) return 1;
+	if(!check(store.LoadAll(), "load fixture store")) return 1;
+
+	Vector<String> values;
+	values << "agent-doable" << "human-operator-required" << "human-only";
+	for(const String& value : values) {
+		Vector<String> add;
+		add << project.slug << "1" << ("task " + value) << "participation" << value;
+		if(!check(CmdAddTask(store, add) == 0, "CLI create accepts each participation value")) return 1;
+		if(!check(store.LoadAll(), "reload each created task")) return 1;
+	}
+	Vector<String> invalid_add;
+	invalid_add << project.slug << "1" << "invalid" << "participation" << "sometimes";
+	int next_before = store.NextTaskSeq(project.slug);
+	if(!check(CmdAddTask(store, invalid_add) != 0 && store.NextTaskSeq(project.slug) == next_before,
+	          "CLI create rejects invalid participation without creating a task")) return 1;
+	if(!check(store.LoadAll(), "reload created tasks")) return 1;
+	for(int i = 0; i < values.GetCount(); i++) {
+		const Task *task = store.FindTask(project.slug, i + 1);
+		if(!check(task && task->participation == values[i], "JSON roundtrip preserves participation")) return 1;
+	}
+
+	String legacy_json = "{\"seq\":4,\"project\":\"task80/repo\",\"phase_seq\":1,\"title\":\"legacy\",\"description\":\"\",\"details\":\"\",\"instructions\":\"\",\"result\":\"\",\"status\":\"open\",\"link_next_task\":0,\"urgency\":0,\"urgency_note\":\"\",\"slug\":\"legacy\"}";
+	String legacy_path = AppendFileName(store.TasksDir(project.slug), ManagerStore::FileNameFor(4, "legacy"));
+	if(!check(SaveFile(legacy_path, legacy_json), "write legacy task JSON")) return 1;
+	if(!check(store.LoadAll(), "load legacy task JSON")) return 1;
+	const Task *legacy = store.FindTask(project.slug, 4);
+	if(!check(legacy && legacy->participation == "agent-doable", "legacy JSON defaults to agent-doable")) return 1;
+	Task migrated = *legacy;
+	if(!check(store.SaveTask(migrated), "persist legacy compatibility default")) return 1;
+	if(!check(LoadFile(legacy_path).Find("\"participation\": \"agent-doable\"") >= 0,
+	          "saved legacy JSON contains compatibility default")) return 1;
+	if(!check(store.LoadAll(), "reload migrated legacy task")) return 1;
+	legacy = store.FindTask(project.slug, 4);
+	if(!check(legacy && legacy->participation == "agent-doable", "migrated value survives reload")) return 1;
+
+	ManagerNav nav(store);
+	NavNode node;
+	node.kind = NavNode::TASK;
+	node.slug = project.slug;
+	node.seq = 1;
+	for(const String& value : values) {
+		if(!check(nav.SetTaskParticipation(node, value), "ManagerApp NavModel edits participation")) return 1;
+		if(!check(store.LoadAll(), "reload ManagerApp edit")) return 1;
+		const Task *task = store.FindTask(project.slug, 1);
+		if(!check(task && task->participation == value, "ManagerApp edit persists")) return 1;
+		String detail = nav.Detail(node);
+		if(!check(detail.Find("Human participation: " + value) >= 0, "ManagerApp detail displays participation")) return 1;
+	}
+	if(!check(!nav.SetTaskParticipation(node, "sometimes"), "ManagerApp rejects invalid value")) return 1;
+	Cout() << "PASS: Task80 values, validation, legacy default/migration, JSON roundtrip and GUI/TUI NavModel persistence\n";
+	return 0;
+}
+
 // Same code for the GUI and the GUI TUI mainconfigs.
 // Enter opens a container, Backspace goes up, Escape quits.
 
@@ -57,6 +136,9 @@ public:
 				b.Add("Status: in-progress", [=] { QuickStatus(target, valid, "in-progress"); });
 				b.Add("Status: done",        [=] { QuickStatus(target, valid, "done"); });
 				b.Add("Edit result...",      [=] { EditTaskResult(target, valid); });
+				b.Add("Participation: agent-doable", [=] { QuickTaskParticipation(target, valid, "agent-doable"); });
+				b.Add("Participation: human-operator-required", [=] { QuickTaskParticipation(target, valid, "human-operator-required"); });
+				b.Add("Participation: human-only", [=] { QuickTaskParticipation(target, valid, "human-only"); });
 				for(int v = 1; v <= 5; v++)
 					b.Add(Format("Urgency: %d", v), [=] { QuickTaskUrgency(target, valid, v); });
 			});
@@ -179,6 +261,11 @@ public:
 		Done(target, valid && nav.SetTaskUrgency(target, v), "task urgency");
 	}
 
+	void QuickTaskParticipation(const NavNode& target, bool valid, const String& value)
+	{
+		Done(target, valid && nav.SetTaskParticipation(target, value), "task participation");
+	}
+
 	void EditTaskResult(const NavNode& target, bool valid)
 	{
 		if(!valid || target.kind != NavNode::TASK) {
@@ -232,6 +319,10 @@ public:
 
 GUI_APP_MAIN
 {
+	if(GetEnv("MANAGERAPP_TASK80_TEST") == "1") {
+		SetExitCode(RunTask80Checks());
+		return;
+	}
 	ManagerAppWindow win;
 	win.Run();
 }
