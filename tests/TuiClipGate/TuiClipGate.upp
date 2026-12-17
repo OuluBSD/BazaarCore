@@ -1,0 +1,11 @@
+description "CtrlCoreTUI gate_clipboard probe: internal clipboard, Win32, OSC 52 write/read, PasteClip tiers, and intra-app DnD\377";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

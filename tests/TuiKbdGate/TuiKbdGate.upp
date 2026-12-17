@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 06/01 gate_input (keyboard) probe: a key reaches the right Ctrl with the right modifiers";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";
