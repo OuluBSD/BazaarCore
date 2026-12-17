@@ -29,6 +29,7 @@ BazaarCore establishes a clean separation between pristine upstream U++ (`ultima
   - `uppsrc/QtfReader`: Text extraction engine for U++ QTF formatted documents.
   - `uppsrc/DebuggersCore` & `uppsrc/dbg`: Headless GDB, LLDB, and Visual Studio debugger runner and session abstractions.
   - `uppsrc/TuiDesktop`, `uppsrc/VirtualGui3D`, `uppsrc/NetDpy`: Terminal UI desktop, virtual framebuffers, and networked display servers.
+  - The optional `SDL2GUI3D` 3D GUI backend is owned by OuluBSD/UppGeometry; BazaarCore keeps only the flag-gated `CtrlCore` hook.
   - `uppsrc/Docking`: Advanced multi-docking window framework.
   - `uppsrc/Manager`: High-speed local project, phase, and task tracker.
   - `uppsrc/Skylark`: Native U++ web application server.

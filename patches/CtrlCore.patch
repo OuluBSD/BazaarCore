@@ -11,6 +11,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
 +		#define GUIPLATFORM_NOSCROLL
 +		#define PLATFORM_NETDPY
 +	#elif defined(flagSDL2GUI3D)
++		// Optional backend implementation is maintained in OuluBSD/UppGeometry.
 +		#ifndef flagVIRTUALGUI
 +		#define flagVIRTUALGUI
 +		#endif

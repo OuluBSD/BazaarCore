@@ -10,6 +10,7 @@
 3. **Surgical Patches Only**: Upstream modifications live in `patches/` and must remain minimal hooks.
 4. **Build Driver**: Always build using `uppbuilder` (`bin/uppbuilder`).
 5. **3D Lives in UppGeometry**: 3D code (3D vectors and matrices, cuboid/volume types such as `Point3`, `Size3`, `Vol_`, `Cub_`, 3D GUI and 3D draw backends) belongs in [OuluBSD/UppGeometry](https://github.com/OuluBSD/UppGeometry), not here. UppGeometry is an optional layer beside BazaarCore: builds add it only when 3D is used (`uppbuilder --uppgeometry <dir>` or `-a <dir>/uppsrc`). No BazaarCore package may `uses` or `#include` an UppGeometry package. Generic 2D and colour code stays in BazaarCore. Existing 3D code in BazaarCore (`Core/Ext/CuboidGeom.h`, `Core/Cuboid`, `Ctrl/Xform3D`) is being moved out; do not add to it.
+6. **Optional SDL2GUI3D Ownership**: The `SDL2GUI3D` package and compile-check are maintained in OuluBSD/UppGeometry. BazaarCore retains only the flag-gated integration hook in `patches/CtrlCore.patch`; no package here may `uses` the UppGeometry-owned backend.
 
 ## Subpackage Map
 - `uppsrc/Core/Ext`: The unified home for Core extras.
