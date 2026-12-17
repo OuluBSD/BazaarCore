@@ -22,6 +22,8 @@ file
 	Store.cpp,
 	Commands.h,
 	Commands.cpp,
+	Packages.h,
+	Packages.cpp,
 	GitCommands.h,
 	GitCommands.cpp,
 	main.cpp;

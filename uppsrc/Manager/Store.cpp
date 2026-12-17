@@ -13,6 +13,7 @@ void ManagerStore::SetRootDir(const String& dir) {
 	projects.Clear();
 	phases.Clear();
 	tasks.Clear();
+	packages.Clear();
 }
 
 String ManagerStore::PadSeq(int seq) {
@@ -51,6 +52,7 @@ bool ManagerStore::LoadAll() {
 	projects.Clear();
 	phases.Clear();
 	tasks.Clear();
+	packages.Clear();
 
 	if(!DirectoryExists(ProjectsDir()))
 		return true;  // empty store is valid
@@ -75,6 +77,10 @@ bool ManagerStore::LoadAll() {
 	Sort(tasks, [](const Task& a, const Task& b) {
 		if(a.project != b.project) return a.project < b.project;
 		return a.seq < b.seq;
+	});
+	Sort(packages, [](const Package& a, const Package& b) {
+		if(a.project != b.project) return a.project < b.project;
+		return a.title < b.title;
 	});
 	return true;
 }
@@ -145,6 +151,29 @@ bool ManagerStore::LoadProject(const String& slug) {
 				}
 				t.project = slug;
 				tasks.Add(t);
+			}
+			ff.Next();
+		}
+	}
+
+	String packages_dir = PackagesDir(slug);
+	if(DirectoryExists(packages_dir)) {
+		FindFile ff(AppendFileName(packages_dir, "*.json"));
+		while(ff) {
+			if(ff.IsFile()) {
+				String path = ff.GetPath();
+				String content = LoadFile(path);
+				if(content.IsEmpty()) {
+					Cerr() << "Manager: cannot read " << path << "\n";
+					return false;
+				}
+				Package pk;
+				if(!LoadFromJson(pk, content)) {
+					Cerr() << "Manager: malformed JSON in " << path << "\n";
+					return false;
+				}
+				pk.project = slug;  // path is source of truth
+				packages.Add(pk);
 			}
 			ff.Next();
 		}
@@ -343,6 +372,50 @@ Vector<const Task*> ManagerStore::TasksForPhase(const String& project_slug, int 
 	for(const auto& t : tasks)
 		if(t.project == project_slug && t.phase_seq == phase_seq) out.Add(&t);
 	return out;
+}
+
+
+// ---------- Packages ----------
+
+String ManagerStore::PackagesDir(const String& project_slug) const {
+	return AppendFileName(ProjectDir(project_slug), "packages");
+}
+
+String ManagerStore::PackagePath(const Package& p) const {
+	return AppendFileName(PackagesDir(p.project), p.title + ".json");
+}
+
+bool ManagerStore::SavePackage(const Package& p) {
+	if(!RealizeDirectory(PackagesDir(p.project))) {
+		Cerr() << "Manager: failed to create " << PackagesDir(p.project) << "\n";
+		return false;
+	}
+	String path = PackagePath(p);
+	if(!StoreAsJsonFile(p, path, true)) {
+		Cerr() << "Manager: failed to write " << path << "\n";
+		return false;
+	}
+	// keep the in-memory view in step with the file
+	for(Package& q : packages)
+		if(q.project == p.project && q.title == p.title) {
+			q = p;
+			return true;
+		}
+	packages.Add(p);
+	return true;
+}
+
+const Package* ManagerStore::FindPackage(const String& project_slug, const String& title) const {
+	for(const Package& p : packages)
+		if(p.project == project_slug && p.title == title) return &p;
+	return nullptr;
+}
+
+Vector<const Package*> ManagerStore::PackagesFor(const String& project_slug) const {
+	Vector<const Package*> r;
+	for(const Package& p : packages)
+		if(p.project == project_slug) r.Add(&p);
+	return r;
 }
 
 END_UPP_NAMESPACE

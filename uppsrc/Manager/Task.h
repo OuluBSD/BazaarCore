@@ -7,6 +7,8 @@ struct Project : Moveable<Project> {
 	String status;              // open, active, archived (free-form)
 	String slug;                // filesystem-safe slug; also directory name
 	String org;                 // organization, or "personal"
+	int    strategy = 0;        // 1-5 strategic weight, 1 = most important; 0 = unset (counts as 5)
+	String strategy_note;       // optional explanation of the strategy number
 
 	void Jsonize(JsonIO& jio);
 };
@@ -45,11 +47,33 @@ struct Task : Moveable<Task> {
 	String result;              // worker -> planner: outcome + verification evidence
 	String status;              // open, in-progress, done, blocked, cancelled (free-form)
 	int    link_next_task = 0;  // seq of next task within project; 0 = none
+	int    urgency = 0;         // 1-5 urgency, 1 = most urgent; 0 = unset (counts as 5)
+	String urgency_note;        // optional explanation of the urgency number
 	String slug;
 
 	void Jsonize(JsonIO& jio);
 };
 
 String ManagerSlugify(const String& title);
+
+// A package is one U++ package (<title>/<title>.upp) inside a project's repository.
+// path is the directory that contains the .upp file, relative to the repo root.
+struct Package : Moveable<Package> {
+	String title;               // package name = directory name = .upp base name
+	String project;             // owning project slug (org/repo or personal/repo)
+	String path;                // directory containing <title>.upp, relative to repo root
+	String description;         // from the .upp description line, text before the colour
+	String color;               // "R,G,B" from the .upp description line, may be empty
+	String status;              // free-form
+	int    urgency = 0;         // 1-5, 0 = unset (counts as 5)
+	String urgency_note;
+	int    strategy = 0;       // 1-5, 0 = unset (counts as 5)
+	String strategy_note;
+
+	void Jsonize(JsonIO& jio);
+};
+
+// Priority score for `list open`: lower = do sooner. Equals urgency + strategy, with unset counting as 5.
+int ManagerPriorityScore(const Project& p, const Task& t);
 
 #endif

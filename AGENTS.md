@@ -43,3 +43,9 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 - The mouse harness expects an existing Xvfb display `:91`; do not start, stop, or reconfigure that display from the harness.
 - Keep comparison-only probes under `patches/tui-comparison/` while developing and `staged/upptst/TuiTest01/` and `staged/upptst/TuiTest02/` for the staged U++ packages. Do not edit CtrlCore core/UI sources for these comparisons.
 - For the paired palette/default/bold comparison, use `patches/tui-comparison/run-colors.sh` and see `docs/tui/ncurses-color-attributes.md`; it records the active palette and per-cell normalized attributes.
+
+## Task priority (Manager)
+- `list open` orders open tasks across projects by score = urgency + strategy (lower first).
+- Set `urgency` on tasks (1-5) and `strategy` on projects (1-5); 1 is most important, unset counts as 5.
+- The full scales and tie rules are in Manager memory `Task priority` (`mgr memory get OuluBSD/BazaarCore 'Task priority'`).
+- A task with an open predecessor (`link-next-task`) is not next, whatever its score.

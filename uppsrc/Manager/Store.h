@@ -38,6 +38,12 @@ public:
 	const Task* FindTaskByTitle(const String& project_slug, const String& title) const;
 	int NextTaskSeq(const String& project_slug) const;
 
+	// ---------- Packages (per project) ----------
+	String PackagesDir(const String& project_slug) const;
+	bool SavePackage(const Package& p);
+	const Package* FindPackage(const String& project_slug, const String& title) const;
+	Vector<const Package*> PackagesFor(const String& project_slug) const;
+
 	// Read-only views
 	const Vector<Project>& Projects() const { return projects; }
 	Vector<const Phase*> PhasesFor(const String& project_slug) const;
@@ -51,6 +57,7 @@ private:
 	Vector<Project> projects;
 	Vector<Phase>   phases;   // all projects' phases; sort by (project, seq)
 	Vector<Task>    tasks;    // all projects' tasks;  sort by (project, seq)
+	Vector<Package> packages; // all projects' packages; sort by (project, title)
 
 	static String PadSeq(int seq);
 	String        ProjectDir(const String& slug) const;
@@ -58,6 +65,7 @@ private:
 	String        PhasePath(const Phase& p) const;
 	String        TaskPath(const Task& t) const;
 	bool          LoadProject(const String& slug);
+	String        PackagePath(const Package& p) const;
 	bool          DeleteByPattern(const String& dir, int seq);
 };
 

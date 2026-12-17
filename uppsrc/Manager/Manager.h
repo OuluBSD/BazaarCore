@@ -13,6 +13,7 @@ NAMESPACE_UPP
 #include "Thread.h"
 #include "Roadmap.h"
 #include "Commands.h"
+#include "Packages.h"
 #include "GitCommands.h"
 
 END_UPP_NAMESPACE

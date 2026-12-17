@@ -4,11 +4,13 @@ NAMESPACE_UPP
 
 struct ManagerConfig {
     String root;
-    void Jsonize(JsonIO& json) { json("root", root); }
+    Vector<ManagerScanRoot> scan_roots;
+    void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots); }
 };
 
 String ManagerConfigPath() {
-    return AppendFileName(AppendFileName(AppendFileName(GetHomeDirectory(), ".config"), "manager"), "config.json");
+    // Machine-local only: scan roots are never kept in the repository.
+    return AppendFileName(ConfigFile(""), "config.json");
 }
 
 static String ExpandRoot(String path) {
@@ -17,16 +19,44 @@ static String ExpandRoot(String path) {
     return NormalizePath(path);
 }
 
-bool ManagerLoadRoot(String& root) {
-    root = AppendFileName(GetHomeDirectory(), "Plans");
+static bool ReadConfig(ManagerConfig& cfg) {
     String path = ManagerConfigPath();
     if(!FileExists(path)) return true;
-    ManagerConfig cfg;
-    if(!LoadFromJson(cfg, LoadFile(path)) || cfg.root.IsEmpty()) {
+    if(!LoadFromJson(cfg, LoadFile(path))) {
         Cerr() << "Manager: invalid configuration: " << path << "\n";
         return false;
     }
-    root = ExpandRoot(cfg.root);
+    return true;
+}
+
+static bool WriteConfig(const ManagerConfig& cfg) {
+    String path = ManagerConfigPath();
+    if(!RealizeDirectory(GetFileFolder(path)) || !StoreAsJsonFile(cfg, path, true)) {
+        Cerr() << "Manager: cannot write configuration: " << path << "\n";
+        return false;
+    }
+    return true;
+}
+
+bool ManagerLoadRoot(String& root) {
+    root = AppendFileName(GetHomeDirectory(), "Plans");
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) return false;
+    if(!cfg.root.IsEmpty())
+        root = ExpandRoot(cfg.root);
+    return true;
+}
+
+bool ManagerLoadScanRoots(Vector<ManagerScanRoot>& roots) {
+    roots.Clear();
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) return false;
+    for(ManagerScanRoot& r : cfg.scan_roots) {
+        ManagerScanRoot e;
+        e.dir = ExpandRoot(r.dir);
+        e.org = r.org;
+        roots.Add(pick(e));
+    }
     return true;
 }
 
@@ -39,16 +69,51 @@ int CmdConfig(const Vector<String>& args) {
     }
     if(args.GetCount() == 3 && args[0] == "set" && args[1] == "root" && !args[2].IsEmpty()) {
         ManagerConfig cfg;
+        if(!ReadConfig(cfg)) return 1;
         cfg.root = ExpandRoot(args[2]);
-        String path = ManagerConfigPath();
-        if(!RealizeDirectory(GetFileFolder(path)) || !StoreAsJsonFile(cfg, path, true)) {
-            Cerr() << "Manager: cannot write configuration: " << path << "\n";
-            return 1;
-        }
+        if(!WriteConfig(cfg)) return 1;
         Cout() << "root = " << cfg.root << "\n";
         return 0;
     }
-    Cerr() << "usage: Manager config get root | config set root <path>\n";
+    if(args.GetCount() >= 2 && args[0] == "scan") {
+        ManagerConfig cfg;
+        if(!ReadConfig(cfg)) return 1;
+        if(args.GetCount() == 2 && args[1] == "list") {
+            if(cfg.scan_roots.IsEmpty())
+                Cout() << "(no scan roots; add one with: Manager config scan add <dir> <org>)\n";
+            for(const ManagerScanRoot& r : cfg.scan_roots)
+                Cout() << r.org << "  " << r.dir << "\n";
+            return 0;
+        }
+        if(args.GetCount() == 4 && args[1] == "add" && !args[2].IsEmpty() && !args[3].IsEmpty()) {
+            String dir = ExpandRoot(args[2]);
+            Vector<ManagerScanRoot> keep;
+            for(ManagerScanRoot& r : cfg.scan_roots)
+                if(ExpandRoot(r.dir) != dir)
+                    keep.Add(pick(r));
+            ManagerScanRoot n;
+            n.dir = args[2];
+            n.org = args[3];
+            keep.Add(pick(n));
+            cfg.scan_roots = pick(keep);
+            if(!WriteConfig(cfg)) return 1;
+            Cout() << "scan root " << args[3] << " = " << dir << "\n";
+            return 0;
+        }
+        if(args.GetCount() == 3 && args[1] == "remove") {
+            String dir = ExpandRoot(args[2]);
+            Vector<ManagerScanRoot> keep;
+            for(ManagerScanRoot& r : cfg.scan_roots)
+                if(ExpandRoot(r.dir) != dir)
+                    keep.Add(pick(r));
+            cfg.scan_roots = pick(keep);
+            if(!WriteConfig(cfg)) return 1;
+            Cout() << "removed scan root " << dir << "\n";
+            return 0;
+        }
+    }
+    Cerr() << "usage: Manager config get root | config set root <path>\n"
+           << "       Manager config scan list | scan add <dir> <org> | scan remove <dir>\n";
     return 1;
 }
 
