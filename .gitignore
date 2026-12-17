@@ -14,3 +14,5 @@ bin/
 staged/
 .uppbuilder/
 tmp/
+/tuidump_*
+__pycache__/

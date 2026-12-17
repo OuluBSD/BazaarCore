@@ -36,7 +36,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Button.cpp CtrlLib_b/Button.cpp
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Ch.cpp CtrlLib_b/Ch.cpp
 --- a/Ch.cpp	2026-10-31 17:16:38.869507800 +0200
 +++ b/Ch.cpp	2026-11-09 21:19:49.684114994 +0200
-@@ -878,6 +878,14 @@
+@@ -878,6 +878,15 @@
  
  Vector<Tuple<void (*)(), String>> GetAllChSkins()
  {
@@ -46,6 +46,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Ch.cpp CtrlLib_b/Ch.cpp
 +		{ ChTuiDarkSkin, "TUI Dark" },
 +		{ ChTuiLightSkin, "TUI Light" },
 +		{ ChTuiAnsi16Skin, "TUI ANSI 16" },
++		{ ChTuiNcursesSkin, "TUI Ncurses" },
 +	};
 +#else
  	return Vector<Tuple<void (*)(), String>> {
@@ -62,7 +63,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Ch.cpp CtrlLib_b/Ch.cpp
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Ch.h CtrlLib_b/Ch.h
 --- a/Ch.h	2026-10-31 17:16:38.869507800 +0200
 +++ b/Ch.h	2026-11-09 21:19:49.684022101 +0200
-@@ -1,6 +1,13 @@
+@@ -1,6 +1,14 @@
  void ChBaseSkin();
  
  void ChHostSkin();
@@ -71,6 +72,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Ch.h CtrlLib_b/Ch.h
 +void ChTuiDarkSkin();
 +void ChTuiLightSkin();
 +void ChTuiAnsi16Skin();
++void ChTuiNcursesSkin();
 +void ChTuiApplyCtrlLib(bool dark, bool ansi16);
 +#endif
  void ChClassicSkin();
