@@ -1,0 +1,8 @@
+description "Grouped, right-aligned, draggable ToolBar. Optional package; provenance in PROVENANCE.md. Ported from ai-upp reference/ToolBar (2c6ff78ff7).\377";
+
+uses
+	CtrlLib;
+
+file
+	GroupedToolBar.h,
+	GroupedToolBar.cpp;

@@ -1,0 +1,11 @@
+description "Grouped toolbar demo using the optional Ctrl/GroupedToolBar package.\377";
+
+uses
+	CtrlLib,
+	Ctrl/GroupedToolBar;
+
+file
+	main.cpp;
+
+mainconfig
+	"" = "GUI";
