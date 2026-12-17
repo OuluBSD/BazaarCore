@@ -103,9 +103,10 @@ bool ManagerRepl::Load(String& err)
 	return true;
 }
 
-Vector<String> ManagerRepl::Tokenize(const String& line)
+Vector<String> ManagerRepl::Tokenize(const String& line, bool& valid)
 {
 	Vector<String> out;
+	valid = true;
 	try {
 		CParser p(line);
 		p.NoSkipComments();
@@ -126,6 +127,7 @@ Vector<String> ManagerRepl::Tokenize(const String& line)
 	catch(CParser::Error& e) {
 		Cerr() << "Manager: " << e << "\n";
 		out.Clear();
+		valid = false;
 	}
 	return out;
 }
@@ -219,6 +221,12 @@ int ManagerRepl::CmdContext(bool set, const String& kind, const Vector<String>& 
 int ManagerRepl::CmdSetField(const String& kind, const Vector<String>& args)
 {
 	bool has_proj = !ctx.project.IsEmpty();
+	if(kind == "package" || kind == "packages" || kind == "pkg") {
+		// set package <idx|title> <field> <value> [note]; project comes from the context
+		if(has_proj && args.GetCount() >= 3)
+			return CmdSetPackage(store, Join(Vector<String>() << ctx.project, args));
+		return CmdSetPackage(store, args);
+	}
 	if(kind == "project" || kind == "projects" || kind == "p") {
 		if(args.GetCount() == 2 && has_proj)
 			return CmdSetProject(store, Join(Vector<String>() << ctx.project, args));
@@ -295,6 +303,16 @@ int ManagerRepl::CmdListOpen()
 
 int ManagerRepl::CmdList(const String& kind, const Vector<String>& args)
 {
+	if(kind == "package" || kind == "packages" || kind == "pkg") {
+		if(args.IsEmpty()) {
+			if(ctx.project.IsEmpty()) {
+				Cerr() << "Manager: set a project first (set project <num>) or give one: list package <project>\n";
+				return 1;
+			}
+			return CmdListPackages(store, Vector<String>() << ctx.project);
+		}
+		return CmdListPackages(store, args);
+	}
 	bool show_all = false;
 	bool explicit_args = false;
 	for(const String& a : args) {
@@ -358,6 +376,15 @@ int ManagerRepl::CmdList(const String& kind, const Vector<String>& args)
 
 int ManagerRepl::CmdPrint(const String& kind, const Vector<String>& args)
 {
+	if(kind == "package" || kind == "packages" || kind == "pkg") {
+		if(args.IsEmpty()) {
+			Cerr() << "usage: print package <idx|title>   (after set project)\n";
+			return 1;
+		}
+		if(!ctx.project.IsEmpty() && args.GetCount() == 1)
+			return CmdPrintPackage(store, Vector<String>() << ctx.project << args[0]);
+		return CmdPrintPackage(store, args);
+	}
 	bool has_proj = !ctx.project.IsEmpty();
 	if(kind == "project" || kind == "projects" || kind == "p") {
 		if(args.IsEmpty() && has_proj)
@@ -500,7 +527,12 @@ int ManagerRepl::Execute(const Vector<String>& argv)
 
 void ManagerRepl::OnLine(const String& line)
 {
-	Vector<String> argv = Tokenize(line);
+	bool valid;
+	Vector<String> argv = Tokenize(line, valid);
+	if(!valid) {
+		Cout() << "(exit 1)\n";
+		return;
+	}
 	if(argv.IsEmpty())
 		return;
 	if(argv[0] == "exit" || argv[0] == "quit") {

@@ -51,28 +51,33 @@ public:
 				b.Add("Exit\tCtrl+Q", [=] { Break(); }).Key(K_CTRL_Q);
 			});
 			bar.Sub("Task", [=](Bar& b) {
-				b.Add("Status: open",        [=] { QuickStatus("open"); });
-				b.Add("Status: in-progress", [=] { QuickStatus("in-progress"); });
-				b.Add("Status: done",        [=] { QuickStatus("done"); });
+				NavNode target;
+				bool valid = Selected(target);
+				b.Add("Status: open",        [=] { QuickStatus(target, valid, "open"); });
+				b.Add("Status: in-progress", [=] { QuickStatus(target, valid, "in-progress"); });
+				b.Add("Status: done",        [=] { QuickStatus(target, valid, "done"); });
 				for(int v = 1; v <= 5; v++)
-					b.Add(Format("Urgency: %d", v), [=] { QuickTaskUrgency(v); });
+					b.Add(Format("Urgency: %d", v), [=] { QuickTaskUrgency(target, valid, v); });
 			});
 			bar.Sub("Package", [=](Bar& b) {
-				b.Add("Status: open",        [=] { QuickPackageStatus("open"); });
-				b.Add("Status: in-progress", [=] { QuickPackageStatus("in-progress"); });
-				b.Add("Status: done",        [=] { QuickPackageStatus("done"); });
+				NavNode target;
+				bool valid = Selected(target);
+				b.Add("Status: open",        [=] { QuickPackageStatus(target, valid, "open"); });
+				b.Add("Status: in-progress", [=] { QuickPackageStatus(target, valid, "in-progress"); });
+				b.Add("Status: done",        [=] { QuickPackageStatus(target, valid, "done"); });
 				for(int v = 1; v <= 5; v++) {
-					b.Add(Format("Urgency: %d", v),  [=] { QuickPackage(false, v); });
-					b.Add(Format("Strategy: %d", v), [=] { QuickPackage(true, v); });
+					b.Add(Format("Urgency: %d", v),  [=] { QuickPackage(target, valid, false, v); });
+					b.Add(Format("Strategy: %d", v), [=] { QuickPackage(target, valid, true, v); });
 				}
 			});
 			bar.Sub("Project", [=](Bar& b) {
+				NavNode target;
+				bool valid = Selected(target);
 				for(int v = 1; v <= 5; v++)
-					b.Add(Format("Strategy: %d", v), [=] { QuickProjectStrategy(v); });
+					b.Add(Format("Strategy: %d", v), [=] { QuickProjectStrategy(target, valid, v); });
 			});
 		});
 
-		left.list.WhenEnterRow   = [=] { if(!rebuilding) ActivateSelected(); };
 		left.list.WhenLeftClick  = [=] { ShowDetail(); };
 
 		AddFrame(menu);
@@ -150,40 +155,42 @@ public:
 		status.Set("Reloaded");
 	}
 
-	void Done(bool ok, const char* what)
+	void Done(const NavNode& target, bool ok, const char* what)
 	{
 		status.Set(ok ? Format("%s: saved", what) : Format("%s: not applicable here", what));
 		Refresh(left.list.GetCursor());
+		for(int i = 0; i < rows.GetCount(); i++)
+			if(rows[i].kind == target.kind && rows[i].slug == target.slug &&
+			   rows[i].seq == target.seq && rows[i].title == target.title) {
+				left.list.SetCursor(i);
+				ShowDetail();
+				break;
+			}
 	}
 
-	void QuickStatus(const String& s)
+	void QuickStatus(const NavNode& target, bool valid, const String& s)
 	{
-		NavNode n;
-		Done(Selected(n) && nav.SetTaskStatus(n, s), "status");
+		Done(target, valid && nav.SetTaskStatus(target, s), "status");
 	}
 
-	void QuickTaskUrgency(int v)
+	void QuickTaskUrgency(const NavNode& target, bool valid, int v)
 	{
-		NavNode n;
-		Done(Selected(n) && nav.SetTaskUrgency(n, v), "task urgency");
+		Done(target, valid && nav.SetTaskUrgency(target, v), "task urgency");
 	}
 
-	void QuickPackage(bool strategy, int v)
+	void QuickPackage(const NavNode& target, bool valid, bool strategy, int v)
 	{
-		NavNode n;
-		Done(Selected(n) && nav.SetPackageScale(n, strategy, v), strategy ? "package strategy" : "package urgency");
+		Done(target, valid && nav.SetPackageScale(target, strategy, v), strategy ? "package strategy" : "package urgency");
 	}
 
-	void QuickPackageStatus(const String& s)
+	void QuickPackageStatus(const NavNode& target, bool valid, const String& s)
 	{
-		NavNode n;
-		Done(Selected(n) && nav.SetPackageStatus(n, s), "package status");
+		Done(target, valid && nav.SetPackageStatus(target, s), "package status");
 	}
 
-	void QuickProjectStrategy(int v)
+	void QuickProjectStrategy(const NavNode& target, bool valid, int v)
 	{
-		NavNode n;
-		Done(Selected(n) && n.kind == NavNode::REPO && nav.SetProjectStrategy(n.slug, v), "project strategy");
+		Done(target, valid && target.kind == NavNode::REPO && nav.SetProjectStrategy(target.slug, v), "project strategy");
 	}
 
 	bool Key(dword key, int count) override

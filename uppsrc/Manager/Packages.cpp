@@ -329,7 +329,7 @@ int CmdScanPackages(ManagerStore& store, const Vector<String>& args) {
 		else if(a == "--root" && i + 1 < args.GetCount()) root_dir = args[++i];
 		else if(a == "--project" && i + 1 < args.GetCount()) project = args[++i];
 		else if(a != "packages" && a != "package") {
-			Cerr() << "usage: Manager scan packages [--dry-run] [--dry-run --root <repo-dir> --project <slug>]\n";
+			Cerr() << "usage: Manager scan packages [--dry-run] [--root <repo-dir> --project <slug>]\n";
 			return 1;
 		}
 	}
@@ -338,9 +338,9 @@ int CmdScanPackages(ManagerStore& store, const Vector<String>& args) {
 	Index<String> seen;   // project/title pairs seen in this run, so a dry run matches a real one
 
 	if(!root_dir.IsEmpty() || !project.IsEmpty()) {
-		// explicit repo root: dry run only, one project per invocation
-		if(!dry || root_dir.IsEmpty() || project.IsEmpty()) {
-			Cerr() << "Manager: an explicit root needs --dry-run, --root <repo-dir> and --project <slug>\n";
+		// explicit repo root: scan only one project per invocation; dry-run is optional.
+		if(root_dir.IsEmpty() || project.IsEmpty()) {
+			Cerr() << "Manager: an explicit root needs --root <repo-dir> and --project <slug>\n";
 			return 1;
 		}
 		String slug = store.ResolveProjectSlug(project);
