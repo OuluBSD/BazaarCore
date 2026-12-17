@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 04/01 gate_text probe: Label text in the right cells, colours, clipping";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

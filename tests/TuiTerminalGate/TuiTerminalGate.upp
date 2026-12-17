@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 01/02 gate_raw probe: raw mode, key bytes, clean restore";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

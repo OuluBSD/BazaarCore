@@ -1,0 +1,11 @@
+description "CtrlCoreTUI gate_widgets probe: MenuBar, ArrayCtrl, EditField, Button, DropList, Splitter\377";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

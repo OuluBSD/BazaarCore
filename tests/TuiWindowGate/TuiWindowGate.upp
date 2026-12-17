@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 05/01 gate_window probe: main window fills terminal, modal opens centred, resize reflows";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

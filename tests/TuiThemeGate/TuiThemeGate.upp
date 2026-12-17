@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 07/02 gate_theme probe: dark/light/ansi16 skins, look function, border policies, and ANSI 16 emission";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";
