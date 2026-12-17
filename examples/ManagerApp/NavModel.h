@@ -38,9 +38,10 @@ public:
 	// Detail text for the pane next to the list.
 	String Detail(const NavNode& n) const;
 
-	// Quick edits. Each writes through ManagerStore.
+	// Task edits go through the Manager command API; package/project edits use the store.
 	bool SetTaskStatus(const NavNode& n, const String& status);
 	bool SetTaskUrgency(const NavNode& n, int urgency);
+	bool SetTaskResult(const NavNode& n, const String& result);
 	bool SetPackageScale(const NavNode& n, bool strategy, int value);
 	bool SetPackageStatus(const NavNode& n, const String& status);
 	bool SetProjectStrategy(const String& slug, int value);

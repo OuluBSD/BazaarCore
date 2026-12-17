@@ -199,9 +199,9 @@ bool ManagerNav::SetTaskStatus(const NavNode& n, const String& status)
 	if(n.kind != NavNode::TASK) return false;
 	const Task* t = store.FindTask(n.slug, n.seq);
 	if(!t) return false;
-	Task copy = *t;
-	copy.status = status;
-	return store.SaveTask(copy) && store.LoadAll();
+	Vector<String> args;
+	args << t->project << AsString(t->phase_seq) << AsString(t->seq) << "status" << status;
+	return CmdSetTask(store, args, true) == 0 && store.LoadAll();
 }
 
 bool ManagerNav::SetTaskUrgency(const NavNode& n, int urgency)
@@ -209,9 +209,19 @@ bool ManagerNav::SetTaskUrgency(const NavNode& n, int urgency)
 	if(n.kind != NavNode::TASK || urgency < 1 || urgency > 5) return false;
 	const Task* t = store.FindTask(n.slug, n.seq);
 	if(!t) return false;
-	Task copy = *t;
-	copy.urgency = urgency;
-	return store.SaveTask(copy) && store.LoadAll();
+	Vector<String> args;
+	args << t->project << AsString(t->phase_seq) << AsString(t->seq) << "urgency" << AsString(urgency);
+	return CmdSetTask(store, args, true) == 0 && store.LoadAll();
+}
+
+bool ManagerNav::SetTaskResult(const NavNode& n, const String& result)
+{
+	if(n.kind != NavNode::TASK) return false;
+	const Task* t = store.FindTask(n.slug, n.seq);
+	if(!t) return false;
+	Vector<String> args;
+	args << t->project << AsString(t->phase_seq) << AsString(t->seq) << "result" << result;
+	return CmdSetTask(store, args, true) == 0 && store.LoadAll();
 }
 
 bool ManagerNav::SetPackageScale(const NavNode& n, bool strategy, int value)

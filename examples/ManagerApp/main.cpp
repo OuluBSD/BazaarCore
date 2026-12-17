@@ -56,6 +56,7 @@ public:
 				b.Add("Status: open",        [=] { QuickStatus(target, valid, "open"); });
 				b.Add("Status: in-progress", [=] { QuickStatus(target, valid, "in-progress"); });
 				b.Add("Status: done",        [=] { QuickStatus(target, valid, "done"); });
+				b.Add("Edit result...",      [=] { EditTaskResult(target, valid); });
 				for(int v = 1; v <= 5; v++)
 					b.Add(Format("Urgency: %d", v), [=] { QuickTaskUrgency(target, valid, v); });
 			});
@@ -176,6 +177,23 @@ public:
 	void QuickTaskUrgency(const NavNode& target, bool valid, int v)
 	{
 		Done(target, valid && nav.SetTaskUrgency(target, v), "task urgency");
+	}
+
+	void EditTaskResult(const NavNode& target, bool valid)
+	{
+		if(!valid || target.kind != NavNode::TASK) {
+			Done(target, false, "task result");
+			return;
+		}
+		const Task* task = store.FindTask(target.slug, target.seq);
+		if(!task) {
+			Done(target, false, "task result");
+			return;
+		}
+		String result = task->result;
+		if(!EditText(result, "Edit task result", "Result"))
+			return;
+		Done(target, nav.SetTaskResult(target, result), "task result");
 	}
 
 	void QuickPackage(const NavNode& target, bool valid, bool strategy, int v)

@@ -502,7 +502,7 @@ int CmdSetPhase(ManagerStore& store, const Vector<String>& args) {
 	return 0;
 }
 
-int CmdSetTask(ManagerStore& store, const Vector<String>& args) {
+int CmdSetTask(ManagerStore& store, const Vector<String>& args, bool quiet) {
 	if(args.GetCount() < 5) {
 		Cerr() << "usage: Manager set task <project> <phase> <idx|title> <field> <value>\n"
 		       << "fields: title, description, details, instructions, result, status,\n"
@@ -564,8 +564,9 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args) {
 	}
 
 	if(!store.SaveTask(t)) return 1;
-	Cout() << "task " << seq << " in " << project_slug << "/" << phase_seq
-	       << ": " << field << " = " << value << "\n";
+	if(!quiet)
+		Cout() << "task " << seq << " in " << project_slug << "/" << phase_seq
+		       << ": " << field << " = " << value << "\n";
 	return 0;
 }
 
