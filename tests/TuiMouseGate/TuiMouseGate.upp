@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 06/02 gate_input (mouse) probe: click reaches the right Ctrl at the right position, drag works";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

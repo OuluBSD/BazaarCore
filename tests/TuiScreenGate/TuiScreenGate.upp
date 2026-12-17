@@ -1,0 +1,11 @@
+description "CtrlCoreTUI 02/02 gate_flush probe: TuiScreen fill, diff, flush byte counts";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

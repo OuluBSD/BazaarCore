@@ -1,0 +1,11 @@
+description "CtrlCoreTUI gate_icons probe: icon substitution registry, default glyphs, Nerd Fonts, ToolBar text mode, TuiGraphics seam\377";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

@@ -1,0 +1,11 @@
+description "Phase 12 automated verification gate for TUI example packages\377";
+
+uses
+	CtrlLib;
+
+file
+	AGENTS.md,
+	main.cpp;
+
+mainconfig
+	"" = "GUI TUI";

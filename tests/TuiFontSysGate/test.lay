@@ -1,0 +1,4 @@
+LAYOUT(TestLayout, 160, 80)
+	ITEM(Label, hello, SetLabel("Hello").LeftPosZ(8, 40).TopPosZ(8, 16))
+	ITEM(Button, ok, SetLabel("OK").LeftPosZ(8, 64).TopPosZ(56, 16))
+END_LAYOUT
