@@ -1,0 +1,4 @@
+description "TUI ScrollBar cell geometry probe";
+uses Ctrl/Lib;
+file main.cpp;
+mainconfig "TUI" = "GUI TUI";

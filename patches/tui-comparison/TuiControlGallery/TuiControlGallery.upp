@@ -1,0 +1,11 @@
+description "Opt-in paired CtrlLib control comparison gallery";
+
+uses
+	Ctrl/Lib;
+
+file
+	main.cpp;
+
+mainconfig
+	"TUI" = "GUI TUI",
+	"GUI" = "GUI";

@@ -291,10 +291,10 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/font8x8.i CtrlCore_b/font8x8.i
 +    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}    // U+007F
 +};
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/TuiChSysInit.cpp
---- a/TuiChSysInit.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/TuiChSysInit.cpp	2026-09-16 00:58:33.865510300 +0300
-@@ -0,0 +1,298 @@
-+#include <CtrlCore/CtrlCore.h>
+--- a/TuiChSysInit.cpp
++++ b/TuiChSysInit.cpp
+@@ -0,0 +1,336 @@
++#include <Ctrl/Core/CtrlCore.h>
 +
 +#ifdef PLATFORM_TUI
 +
@@ -474,8 +474,8 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/Tu
 +	SColorPaper_Write(Black());
 +	SColorText_Write(White());
 +	SColorFace_Write(Color(32, 32, 32));
-+	SColorHighlight_Write(Color(0, 90, 180));
-+	SColorHighlightText_Write(White());
++	SColorHighlight_Write(Color(211, 215, 207));
++	SColorHighlightText_Write(Black());
 +	SColorMenu_Write(Color(32, 32, 32));
 +	SColorMenuText_Write(White());
 +	SColorInfo_Write(Color(50, 50, 20));
@@ -556,6 +556,39 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/Tu
 +		(*ChTuiHookCtrlLib)(true, true);
 +}
 +
++void ChTuiNcursesSkin()
++{
++	ChReset();
++	TheTuiScreen().SetColorPolicy(TuiScreen::COLOR_ANSI16);
++
++	// Ncurses convention: default text on the terminal's default dark paper,
++	// with reverse-video selection. Use Color::Special so the user's ANSI
++	// palette, rather than a hard-coded RGB approximation, remains authoritative.
++	SColorPaper_Write(Color::Special(0));
++	SColorText_Write(Color::Special(7));
++	SColorFace_Write(Color::Special(0));
++	SColorHighlight_Write(Color::Special(7));
++	SColorHighlightText_Write(Color::Special(0));
++	SColorMenu_Write(Color::Special(0));
++	SColorMenuText_Write(Color::Special(7));
++	SColorInfo_Write(Color::Special(0));
++	SColorInfoText_Write(Color::Special(6));
++	SColorDisabled_Write(Color::Special(8));
++	SColorLight_Write(Color::Special(7));
++	SColorShadow_Write(Color::Special(8));
++	SColorMark_Write(Color::Special(6));
++	SColorMenuMark_Write(Color::Special(6));
++	SColorLtFace_Write(Color::Special(0));
++	SColorDkShadow_Write(Color::Special(0));
++	SColorLabel_Write(Color::Special(7));
++
++	TuiCommonSkinAttributes();
++	ChLookFn(TuiChLookFn);
++	ChFinish();
++	if(ChTuiHookCtrlLib)
++		(*ChTuiHookCtrlLib)(true, true);
++}
++
 +bool IsSystemThemeDark()
 +{
 +	String theme = ToLower(GetEnv("UPP_TUI_THEME"));
@@ -571,6 +604,11 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/Tu
 +
 +void ChHostSkin()
 +{
++	String theme = ToLower(GetEnv("UPP_TUI_THEME"));
++	if(theme == "ncurses") {
++		ChTuiNcursesSkin();
++		return;
++	}
 +	String colors = ToLower(GetEnv("UPP_TUI_COLORS"));
 +	if(colors == "ansi16") {
 +		ChTuiAnsi16Skin();
@@ -592,7 +630,6 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiChSysInit.cpp CtrlCore_b/Tu
 +END_UPP_NAMESPACE
 +
 +#endif
-\ Ei rivinvaihtoa tiedoston lopussa
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiClip.cpp CtrlCore_b/TuiClip.cpp
 --- a/TuiClip.cpp	1970-01-01 02:00:00.000000000 +0200
 +++ b/TuiClip.cpp	2026-09-14 23:17:49.950725100 +0300
@@ -1341,7 +1378,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiCtrl.cpp CtrlCore_b/TuiCtrl
 +	// same as any native backend hiding its caret on WM_KILLFOCUS.
 +	Point cell(0, 0);
 +	bool  visible = false;
-+	if(caretCtrl && WndCaretVisible && TuiTerminalHasFocus()) {
++	if(caretCtrl && !IsNull(caretCtrl->GetCaret()) && WndCaretVisible && TuiTerminalHasFocus()) {
 +		Rect abs = caretCtrl->GetCaret() + caretCtrl->GetScreenRect().TopLeft();
 +		Size cs = TuiCellSize();
 +		if(cs.cx > 0 && cs.cy > 0) {
@@ -1844,7 +1881,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDnD.cpp CtrlCore_b/TuiDnD.c
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDraw.cpp CtrlCore_b/TuiDraw.cpp
 --- a/TuiDraw.cpp	1970-01-01 02:00:00.000000000 +0200
 +++ b/TuiDraw.cpp	2026-09-15 22:25:44.208245700 +0300
-@@ -0,0 +1,713 @@
+@@ -0,0 +1,699 @@
 +#include <CtrlCore/CtrlCore.h>
 +
 +#ifdef PLATFORM_TUI
@@ -2538,21 +2575,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDraw.cpp CtrlCore_b/TuiDraw
 +
 +void TuiDrawFocus(Draw& w, const Rect& r, Color c)
 +{
-+	TuiDraw *td = dynamic_cast<TuiDraw*>(&w);
-+	Point off = td ? td->GetOffset() : Point(0, 0);
-+	Rect sr = r + off;
-+	Size cell_sz = TuiCellSize();
-+	if(cell_sz.cx <= 0 || cell_sz.cy <= 0) return;
-+	int x1 = max(0, sr.left / cell_sz.cx);
-+	int y1 = max(0, sr.top / cell_sz.cy);
-+	int x2 = min(TheTuiScreen().GetSize().cx - 1, (sr.right - 1) / cell_sz.cx);
-+	int y2 = min(TheTuiScreen().GetSize().cy - 1, (sr.bottom - 1) / cell_sz.cy);
-+	for(int y = y1; y <= y2; y++) {
-+		for(int x = x1; x <= x2; x++) {
-+			VTCell& cell = TheTuiScreen().At(x, y);
-+			cell.sgr |= VTCell::SGR_UNDERLINE;
-+		}
-+	}
++	// Focus must not add an underline to the rendered cells.
 +}
 +
 +END_UPP_NAMESPACE
@@ -4028,9 +4051,9 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiKeys.h CtrlCore_b/TuiKeys.h
 +K_NEXT = K_PAGEDOWN,
 \ Ei rivinvaihtoa tiedoston lopussa
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiLook.h CtrlCore_b/TuiLook.h
---- a/TuiLook.h	1970-01-01 02:00:00.000000000 +0200
-+++ b/TuiLook.h	2026-09-13 16:41:41.560520100 +0300
-@@ -0,0 +1,24 @@
+--- a/TuiLook.h
++++ b/TuiLook.h
+@@ -0,0 +1,25 @@
 +// CtrlCoreTUI 07/02 (gate_theme): TUI Chameleon look function and skins.
 +
 +#ifndef _CtrlCore_TuiLook_h_
@@ -4043,6 +4066,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiLook.h CtrlCore_b/TuiLook.h
 +void ChTuiDarkSkin();
 +void ChTuiLightSkin();
 +void ChTuiAnsi16Skin();
++void ChTuiNcursesSkin();
 +
 +void ChSysInit();
 +void ChHostSkin();

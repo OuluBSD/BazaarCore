@@ -1,0 +1,9 @@
+description "Headless TUI rendering snapshot comparisons";
+
+uses CtrlLib;
+
+file main.cpp;
+
+mainconfig
+	"TUI" = "GUI TUI",
+	"GUI" = "GUI";
