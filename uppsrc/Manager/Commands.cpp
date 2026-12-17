@@ -173,6 +173,11 @@ int CmdAddTask(ManagerStore& store, const Vector<String>& args) {
 		else if(field == "instructions") t.instructions = value;
 		else if(field == "result")      t.result = value;
 		else if(field == "status")      t.status = value;
+		else if(field == "urgency") {
+			int n = ScanInt(value);
+			if(n < 0 || n > 5) { Cerr() << "Manager: urgency must be 1-5 (0 clears)\n"; return 1; }
+			t.urgency = n;
+		}
 		else if(field == "link-next-task") {
 			int n = ScanInt(value);
 			if(n <= 0) { Cerr() << "Manager: link-next-task must be a positive seq\n"; return 1; }
@@ -424,7 +429,7 @@ int CmdListTasks(ManagerStore& store, const Vector<String>& args) {
 int CmdSetProject(ManagerStore& store, const Vector<String>& args) {
 	if(args.GetCount() < 3) {
 		Cerr() << "usage: Manager set project <slug|title> <field> <value>\n"
-		       << "fields: title, description, status\n";
+		       << "fields: title, description, status, strategy\n";
 		return 1;
 	}
 	String slug = store.ResolveProjectSlug(args[0]);
@@ -445,6 +450,12 @@ int CmdSetProject(ManagerStore& store, const Vector<String>& args) {
 	}
 	else if(field == "description") p.description = value;
 	else if(field == "status")      p.status = value;
+	else if(field == "strategy") {
+		int n = ScanInt(value);
+		if(n < 0 || n > 5) { Cerr() << "Manager: strategy must be 1-5 (0 clears)\n"; return 1; }
+		p.strategy = n;
+		p.strategy_note = args.GetCount() >= 4 ? args[3] : String();
+	}
 	else {
 		Cerr() << "Manager: unknown project field '" << field << "'\n";
 		return 1;
@@ -495,7 +506,7 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args) {
 	if(args.GetCount() < 5) {
 		Cerr() << "usage: Manager set task <project> <phase> <idx|title> <field> <value>\n"
 		       << "fields: title, description, details, instructions, result, status,\n"
-		       << "        link-next-task, phase\n";
+		       << "        link-next-task, phase, urgency\n";
 		return 1;
 	}
 	String project_slug = store.ResolveProjectSlug(args[0]);
@@ -531,6 +542,12 @@ int CmdSetTask(ManagerStore& store, const Vector<String>& args) {
 	else if(field == "instructions") t.instructions = value;
 	else if(field == "result")      t.result = value;
 	else if(field == "status")      t.status = value;
+	else if(field == "urgency") {
+			int n = ScanInt(value);
+			if(n < 0 || n > 5) { Cerr() << "Manager: urgency must be 1-5 (0 clears)\n"; return 1; }
+			t.urgency = n;
+			t.urgency_note = args.GetCount() >= 6 ? args[5] : String();
+		}
 	else if(field == "link-next-task") {
 		int n = ScanInt(value);
 		if(n < 0) { Cerr() << "Manager: link-next-task must be a non-negative seq (0 = clear)\n"; return 1; }

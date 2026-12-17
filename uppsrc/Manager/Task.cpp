@@ -8,6 +8,8 @@ void Project::Jsonize(JsonIO& jio) {
 	   ("status", status)
 	   ("slug", slug)
 	   ("org", org)
+	   ("strategy", strategy)
+	   ("strategy_note", strategy_note)
 	   ;
 }
 
@@ -37,8 +39,33 @@ void Task::Jsonize(JsonIO& jio) {
 	   ("result", result)
 	   ("status", status)
 	   ("link_next_task", link_next_task)
+	   ("urgency", urgency)
+	   ("urgency_note", urgency_note)
 	   ("slug", slug)
 	   ;
+}
+
+void Package::Jsonize(JsonIO& jio) {
+	jio
+	   ("title", title)
+	   ("project", project)
+	   ("path", path)
+	   ("description", description)
+	   ("color", color)
+	   ("status", status)
+	   ("urgency", urgency)
+	   ("urgency_note", urgency_note)
+	   ("strategy", strategy)
+	   ("strategy_note", strategy_note)
+	   ;
+}
+
+static int ManagerScaleOrFive(int v) {
+	return (v >= 1 && v <= 5) ? v : 5;
+}
+
+int ManagerPriorityScore(const Project& p, const Task& t) {
+	return ManagerScaleOrFive(t.urgency) + ManagerScaleOrFive(p.strategy);
 }
 
 String ManagerSlugify(const String& title) {

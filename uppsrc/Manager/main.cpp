@@ -14,6 +14,12 @@ void ShowHelp() {
 	       << "  Manager add    phase   <project> <title> [field value ...]\n"
 	       << "  Manager add    task    <project> <phase> <title> [field value ...]\n"
 	       << "\n"
+	       << "  Manager scan    packages [--dry-run]           add new <title>/<title>.upp packages\n"
+	       << "  Manager list    package <project>              packages by priority score\n"
+	       << "  Manager print   package <project> <idx|title>\n"
+	       << "  Manager set     package <project> <idx|title> <field> <value> [note]\n"
+	       << "  Manager sync    package <project> [<title>]    write description/colour to .upp\n"
+	       << "\n"
 	       << "  Manager remove project <slug|title>\n"
 	       << "  Manager remove phase   <project> <idx|title>\n"
 	       << "  Manager remove task    <project> <phase> <idx|title>\n"
@@ -196,6 +202,22 @@ CONSOLE_APP_MAIN {
 	else if(verb == "roadmap") {
 		rc = CmdRoadmap(store, argv);
 	}
+	else if(verb == "scan") {
+		if(argv.IsEmpty() || (argv[0] != "packages" && argv[0] != "package")) {
+			Cerr() << "Manager: scan requires packages\n";
+			SetExitCode(1);
+			return;
+		}
+		rc = CmdScanPackages(store, argv);
+	}
+	else if(verb == "sync") {
+		if(argv.IsEmpty() || (argv[0] != "packages" && argv[0] != "package")) {
+			Cerr() << "Manager: sync requires package\n";
+			SetExitCode(1);
+			return;
+		}
+		rc = CmdSyncPackage(store, argv);
+	}
 	else if(verb == "add" || verb == "remove" || verb == "list" || verb == "set" || verb == "print") {
 		if(argv.IsEmpty()) {
 			Cerr() << "Manager: " << verb << " requires {project,phase,task}\n";
@@ -209,13 +231,23 @@ CONSOLE_APP_MAIN {
 		bool is_project = (kind == "project" || kind == "projects");
 		bool is_phase   = (kind == "phase"   || kind == "phases");
 		bool is_task    = (kind == "task"    || kind == "tasks");
-		if(!is_project && !is_phase && !is_task) {
-			Cerr() << "Manager: unknown kind '" << kind << "' (expected project, phase or task)\n";
+		bool is_package = (kind == "package" || kind == "packages");
+		if(!is_project && !is_phase && !is_task && !is_package) {
+			Cerr() << "Manager: unknown kind '" << kind << "' (expected project, phase, task or package)\n";
 			SetExitCode(1);
 			return;
 		}
 
-		if(verb == "add") {
+		if(is_package) {
+			if(verb == "list")        rc = CmdListPackages(store, argv);
+			else if(verb == "set")    rc = CmdSetPackage(store, argv);
+			else if(verb == "print")  rc = CmdPrintPackage(store, argv);
+			else {
+				Cerr() << "Manager: packages are added by 'scan packages' and changed with 'set package'\n";
+				rc = 1;
+			}
+		}
+		else if(verb == "add") {
 			rc = is_project ? CmdAddProject(store, argv)
 			     : is_phase ? CmdAddPhase(store, argv)
 			     :            CmdAddTask(store, argv);

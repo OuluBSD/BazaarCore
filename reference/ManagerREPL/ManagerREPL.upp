@@ -1,0 +1,14 @@
+description "Manager REPL: interactive console over the Manager CLI verbs. No slash prefix; parsing with Upp::CParser.\377";
+
+uses
+	Core,
+	Core/Repl,
+	Manager;
+
+file
+	AGENTS.md,
+	ManagerREPL.h,
+	ManagerREPL.cpp;
+
+mainconfig
+	"" = "";
