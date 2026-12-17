@@ -124,6 +124,10 @@ public:
 			store.LoadAll();
 		}
 
+		// Frames first, as in examples/TUI/TuiCommander: the menu is attached before it is filled.
+		AddFrame(menu);
+		AddFrame(status);
+
 		menu.Set([=](Bar& bar) {
 			bar.Sub("File", [=](Bar& b) {
 				b.Add("Reload\tCtrl+R", [=] { Reload(); }).Key(K_CTRL_R);
@@ -163,12 +167,18 @@ public:
 
 		left.list.WhenLeftClick  = [=] { ShowDetail(); };
 
-		AddFrame(menu);
-		AddFrame(status);
 		splitter.Horz(left, detail);
 		Add(splitter.SizePos());
 
 		Refresh(0);
+		ReportIfEmpty();
+	}
+
+	// An empty list is silent otherwise; say where the store looked.
+	void ReportIfEmpty()
+	{
+		if(store.Projects().IsEmpty())
+			status.Set("No Manager projects found in " + store.RootDir() + " (set the root with: Manager config set root <dir>)");
 	}
 
 	// Rebuilds the list for the current location and keeps the cursor when possible.
@@ -236,6 +246,7 @@ public:
 		}
 		Refresh(left.list.GetCursor());
 		status.Set("Reloaded");
+		ReportIfEmpty();
 	}
 
 	void Done(const NavNode& target, bool ok, const char* what)
