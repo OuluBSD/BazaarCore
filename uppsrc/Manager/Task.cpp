@@ -41,8 +41,11 @@ void Task::Jsonize(JsonIO& jio) {
 	   ("link_next_task", link_next_task)
 	   ("urgency", urgency)
 	   ("urgency_note", urgency_note)
+	   ("participation", participation)
 	   ("slug", slug)
 	   ;
+	if(participation.IsEmpty())
+		participation = "agent-doable"; // compatibility default for legacy JSON
 }
 
 void Package::Jsonize(JsonIO& jio) {
@@ -66,6 +69,10 @@ static int ManagerScaleOrFive(int v) {
 
 int ManagerPriorityScore(const Project& p, const Task& t) {
 	return ManagerScaleOrFive(t.urgency) + ManagerScaleOrFive(p.strategy);
+}
+
+bool IsValidTaskParticipation(const String& value) {
+	return value == "agent-doable" || value == "human-operator-required" || value == "human-only";
 }
 
 String ManagerSlugify(const String& title) {

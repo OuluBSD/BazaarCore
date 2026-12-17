@@ -28,6 +28,7 @@ int CmdRemoveTask    (ManagerStore& store, const Vector<String>& args);
 int CmdListProjects (ManagerStore& store, const Vector<String>& args);
 int CmdListPhases   (ManagerStore& store, const Vector<String>& args);
 int CmdListTasks    (ManagerStore& store, const Vector<String>& args);
+int CmdListOpen     (ManagerStore& store, const Vector<String>& args);
 
 int CmdSetProject (ManagerStore& store, const Vector<String>& args);
 int CmdSetPhase   (ManagerStore& store, const Vector<String>& args);

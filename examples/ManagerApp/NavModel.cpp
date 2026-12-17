@@ -110,7 +110,7 @@ Vector<NavNode> ManagerNav::Children() const
 			n.slug = top.slug;
 			n.seq = t->seq;
 			n.label = Format("#%d %s", t->seq, t->title);
-			n.info = t->status;
+			n.info = t->status + " · " + t->participation;
 			r.Add(pick(n));
 		}
 		break;
@@ -172,8 +172,8 @@ String ManagerNav::Detail(const NavNode& n) const
 	case NavNode::TASK: {
 		const Task* t = store.FindTask(n.slug, n.seq);
 		if(!t) return String();
-		return Format("Task #%d: %s\nStatus: %s\nUrgency: %d%s\n\n%s\n\nInstructions:\n%s\n\nResult:\n%s",
-		              t->seq, t->title, t->status,
+		return Format("Task #%d: %s\nStatus: %s\nHuman participation: %s\nUrgency: %d%s\n\n%s\n\nInstructions:\n%s\n\nResult:\n%s",
+		              t->seq, t->title, t->status, t->participation,
 		              t->urgency ? t->urgency : 5,
 		              t->urgency_note.IsEmpty() ? String() : "  (" + t->urgency_note + ")",
 		              t->description, t->instructions, t->result);
@@ -221,6 +221,16 @@ bool ManagerNav::SetTaskResult(const NavNode& n, const String& result)
 	if(!t) return false;
 	Vector<String> args;
 	args << t->project << AsString(t->phase_seq) << AsString(t->seq) << "result" << result;
+	return CmdSetTask(store, args, true) == 0 && store.LoadAll();
+}
+
+bool ManagerNav::SetTaskParticipation(const NavNode& n, const String& value)
+{
+	if(n.kind != NavNode::TASK || !IsValidTaskParticipation(value)) return false;
+	const Task* t = store.FindTask(n.slug, n.seq);
+	if(!t) return false;
+	Vector<String> args;
+	args << t->project << AsString(t->phase_seq) << AsString(t->seq) << "participation" << value;
 	return CmdSetTask(store, args, true) == 0 && store.LoadAll();
 }
 

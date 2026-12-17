@@ -49,6 +49,7 @@ struct Task : Moveable<Task> {
 	int    link_next_task = 0;  // seq of next task within project; 0 = none
 	int    urgency = 0;         // 1-5 urgency, 1 = most urgent; 0 = unset (counts as 5)
 	String urgency_note;        // optional explanation of the urgency number
+	String participation = "agent-doable"; // legacy compatibility default, not an inferred classification
 	String slug;
 
 	void Jsonize(JsonIO& jio);
@@ -75,5 +76,6 @@ struct Package : Moveable<Package> {
 
 // Priority score for `list open`: lower = do sooner. Equals urgency + strategy, with unset counting as 5.
 int ManagerPriorityScore(const Project& p, const Task& t);
+bool IsValidTaskParticipation(const String& value);
 
 #endif

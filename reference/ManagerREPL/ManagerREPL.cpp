@@ -293,7 +293,8 @@ int ManagerRepl::CmdListOpen()
 	for(int i = 0; i < rows.GetCount(); i++) {
 		const OpenRow& r = rows[i];
 		String line = Pad(AsString(i + 1), 4) + Pad(r.p->slug, 30) + Pad("#" + AsString(r.seq), 6)
-		            + Pad("s" + AsString(r.score), 5) + r.t->title + " [" + r.t->status + "]";
+		            + Pad("s" + AsString(r.score), 5) + r.t->title + " [" + r.t->status + "]"
+		            + " [" + r.t->participation + "]";
 		if(r.blocked)
 			line << " (blocked by #" << r.blocked_by << ")";
 		Cout() << line << "\n";
@@ -363,7 +364,7 @@ int ManagerRepl::CmdList(const String& kind, const Vector<String>& args)
 			if(!show_all && t->status == "done")
 				continue;
 			Cout() << Pad(AsString(t->seq), 3) << (t->seq == ctx.task ? "*" : " ") << " "
-			       << t->title << " [" << t->status << "]\n";
+			       << t->title << " [" << t->status << "] [" << t->participation << "]\n";
 		}
 		return 0;
 	}
@@ -555,6 +556,8 @@ void ManagerRepl::ShowHelp()
 	       << "  set phase <num|title>          select phase (s ph)\n"
 	       << "  set task <num>                 select task (s t); also sets its phase\n"
 	       << "  set task status done           set a field on the selected task\n"
+	       << "  set task participation <value> set participation (agent-doable, human-operator-required, human-only)\n"
+	       << "  list task | list open          show participation with each task\n"
 	       << "  print | print phase | print task   show the selection\n"
 	       << "  add phase|task <title...>      added to the selection\n"
 	       << "  remove phase|task <num>        removed from the selection\n"

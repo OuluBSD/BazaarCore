@@ -50,3 +50,8 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 - Set `urgency` on tasks (1-5) and `strategy` on projects (1-5); 1 is most important, unset counts as 5.
 - The full scales and tie rules are in Manager memory `Task priority` (`mgr memory get OuluBSD/BazaarCore 'Task priority'`).
 - A task with an open predecessor (`link-next-task`) is not next, whatever its score.
+
+## Human participation (Manager)
+- Tasks persist exactly one participation value: `agent-doable`, `human-operator-required`, or `human-only`.
+- Legacy task JSON without the field defaults to `agent-doable` for compatibility; this is not an inferred classification. New task planning should set the value intentionally when known.
+- The field is validated by Manager commands and is editable/displayed in ManagerREPL and ManagerApp (GUI and GUI TUI).
