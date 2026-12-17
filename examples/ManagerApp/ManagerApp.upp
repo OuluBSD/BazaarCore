@@ -1,0 +1,15 @@
+description "Manager GUI/TUI: browse organisations, repos, phases, tasks and packages\377";
+
+uses
+	Manager,
+	CtrlLib;
+
+file
+	AGENTS.md,
+	NavModel.h,
+	NavModel.cpp,
+	main.cpp;
+
+mainconfig
+	"TUI" = "GUI TUI",
+	"GUI" = "GUI";
