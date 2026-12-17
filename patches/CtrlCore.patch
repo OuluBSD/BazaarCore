@@ -10,7 +10,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
 +		#define GUIPLATFORM_INCLUDE          <NetDpy/NetDpy.h>
 +		#define GUIPLATFORM_NOSCROLL
 +		#define PLATFORM_NETDPY
-+	#elif defined(flagSDL2GUI3D)
++	#elif defined(flagSDL2GUI3D) // SDL2GUI3D lives in UppGeometry; include that assembly to resolve the package.
 +		#ifndef flagVIRTUALGUI
 +		#define flagVIRTUALGUI
 +		#endif

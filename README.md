@@ -34,6 +34,7 @@ BazaarCore establishes a clean separation between pristine upstream U++ (`ultima
   - `uppsrc/Skylark`: Native U++ web application server.
   - `uppsrc/AMP`: Asynchronous message-passing network engine.
   - `uppsrc/Turtle` & `uppsrc/VirtualGui`: Virtual GUI framebuffers and headless backends.
+- **Optional 3D GUI backend**: `SDL2GUI3D` is owned by [UppGeometry](https://github.com/OuluBSD/UppGeometry), not BazaarCore. The `CtrlCore.patch` flag hook remains so assemblies that include UppGeometry can select it with `SDL2GUI3D`.
 - **Surgical Patch Suite**:
   - `patches/Core.patch`: Minimal 26-line surgical diff injecting `#include <Core/Ext/Ext.h>` into upstream `Core.h` and `uses Core/Ext;` into `Core.upp`.
 

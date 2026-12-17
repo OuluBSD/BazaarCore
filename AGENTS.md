@@ -44,6 +44,10 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 - Keep comparison-only probes under `patches/tui-comparison/` while developing and `staged/upptst/TuiTest01/` and `staged/upptst/TuiTest02/` for the staged U++ packages. Do not edit CtrlCore core/UI sources for these comparisons.
 - For the paired palette/default/bold comparison, use `patches/tui-comparison/run-colors.sh` and see `docs/tui/ncurses-color-attributes.md`; it records the active palette and per-cell normalized attributes.
 
+## Optional SDL2GUI3D backend
+- `SDL2GUI3D` is owned by UppGeometry and is not included in BazaarCore. The flag-gated `CtrlCore.patch` hook remains here because it patches upstream `CtrlCore`; builds resolve `<SDL2GUI3D/SDL2GUI3D.h>` only when UppGeometry is included in the assembly.
+- SDL2 remains in CI dependencies for BazaarCore's separate `VirtualGui/SDL2GL` and `VirtualGuiAtom` packages.
+
 ## Task priority (Manager)
 - `list open` orders open tasks across projects by score = urgency + strategy (lower first).
 - Set `urgency` on tasks (1-5) and `strategy` on projects (1-5); 1 is most important, unset counts as 5.
