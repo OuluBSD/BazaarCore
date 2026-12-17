@@ -1,7 +1,7 @@
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore.h
 --- a/CtrlCore.h	2026-10-31 17:16:38.861507700 +0200
 +++ b/CtrlCore.h	2026-11-09 21:19:49.637217221 +0200
-@@ -21,6 +21,37 @@
+@@ -21,6 +21,38 @@
  		#define GUIPLATFORM_INCLUDE          <Turtle/Turtle.h>
  		#define PLATFORM_TURTLE
  		#define TURTLE
@@ -40,7 +40,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore
  	#elif VIRTUALGUI
  		#define GUIPLATFORM_KEYCODES_INCLUDE <VirtualGui/Keys.h>
  		#define GUIPLATFORM_INCLUDE          <VirtualGui/VirtualGui.h>
-@@ -42,6 +64,15 @@
+@@ -42,6 +65,15 @@
  
  #include GUIPLATFORM_INCLUDE
  
