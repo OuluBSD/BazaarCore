@@ -1,7 +1,7 @@
 diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 --- a/Bytecode.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/Bytecode.cpp	2026-12-15 02:45:03.277643325 +0200
-@@ -0,0 +1,1185 @@
++++ b/Bytecode.cpp	2026-12-15 20:53:26.212673501 +0200
+@@ -0,0 +1,1160 @@
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
 +
@@ -687,35 +687,6 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +	stack_level++;
 +}
 +
-+EscIrValue EscCompiler::GetExpand() {
-+	TODO
-+	#if 0
-+	if(Char( '!')) {
-+		//Emit(EIR_PUSH_RSELF_EMPTY);
-+		//String id = ReadId();
-+			
-+		Emit(EIR_PUSH_R_EMPTY);
-+		//EscValue& v = global.GetPut(sub.ReadId());
-+		//v = ReadLambda(sub);
-+		EscIrValue a = ReadLambda();
-+		Emit(EIR_POP_R);
-+		return a;
-+	}
-+	else
-+	if(sub.Char('?'))
-+		cond = IsTrue(sub.GetExp());
-+	else
-+	if(sub.Char('/'))
-+		cond = !cond;
-+	else
-+	if(sub.Char('.'))
-+		cond = true;
-+	else
-+		v = sub.GetExp();
-+	#endif
-+	return EscIrValue();
-+}
-+
 +EscIrValue EscCompiler::GetExp() {
 +	Emit(EIR_PUSH_R_EMPTY);
 +	Exp();
@@ -895,10 +866,14 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +			ThrowError("misplaced 'continue'");
 +		if (loop_stack.IsEmpty())
 +			ThrowError("internal error: empty loop stack");
-+		LoopStack& l = loop_stack.Top();
-+		if (!l.repeat.IsLabel())
++		// A switch pushes an entry without a repeat label, so continue skips
++		// outward to the nearest loop entry that has one.
++		int li = loop_stack.GetCount() - 1;
++		while(li >= 0 && !loop_stack[li].repeat.IsLabel())
++			li--;
++		if(li < 0)
 +			ThrowError("trying to jump non-label");
-+		Emit1(EIR_JUMP, l.repeat);
++		Emit1(EIR_JUMP, loop_stack[li].repeat);
 +		PassChar(';');
 +	}
 +	else
@@ -1189,8 +1164,8 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +#endif
 diff -ruN a/Bytecode.h b/Bytecode.h
 --- a/Bytecode.h	1970-01-01 02:00:00.000000000 +0200
-+++ b/Bytecode.h	2026-12-15 02:45:03.277351039 +0200
-@@ -0,0 +1,311 @@
++++ b/Bytecode.h	2026-12-15 20:53:26.212642993 +0200
+@@ -0,0 +1,308 @@
 +#ifndef _Esc_Bytecode_h_
 +#define _Esc_Bytecode_h_
 +
@@ -1285,7 +1260,6 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +	EscIrValue		Get();
 +	void		Assign(const EscIrValue& src);
 +
-+	EscIrValue		GetExpand();
 +	EscIrValue		GetExp();
 +	
 +
@@ -1410,7 +1384,6 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +		LAMBDA,
 +		STRING,
 +		FN_NAME,
-+		FN_EXPAND,
 +	} CallType;
 +		
 +	struct Call {
@@ -1463,7 +1436,6 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +	void		Compile();
 +	void		CompileCall(Call& c);
 +	void		Run();
-+	bool		RunExpand(String& out);
 +	void		Stop();
 +	double		Number(const EscValue& a, const char *oper);
 +	int64		Int(const EscValue& a, const char *oper);
@@ -1503,8 +1475,8 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +
 +#endif
 diff -ruN a/EscArray.cpp b/EscArray.cpp
---- a/EscArray.cpp	2026-12-15 02:45:03.266131742 +0200
-+++ b/EscArray.cpp	2026-12-15 02:45:03.273046523 +0200
+--- a/EscArray.cpp	2026-12-15 20:53:26.205698446 +0200
++++ b/EscArray.cpp	2026-12-15 20:53:26.211154268 +0200
 @@ -29,6 +29,15 @@
  	return t;
  }
@@ -1544,8 +1516,8 @@ diff -ruN a/EscArray.cpp b/EscArray.cpp
  {
  	LTIMING("ArrayAdd");
 diff -ruN a/Esc.cpp b/Esc.cpp
---- a/Esc.cpp	2026-12-15 02:45:03.265476957 +0200
-+++ b/Esc.cpp	2026-12-15 02:45:03.272261059 +0200
+--- a/Esc.cpp	2026-12-15 20:53:26.205064689 +0200
++++ b/Esc.cpp	2026-12-15 20:53:26.210611213 +0200
 @@ -1,5 +1,7 @@
  #include <Esc/Esc.h>
  
@@ -1554,30 +1526,91 @@ diff -ruN a/Esc.cpp b/Esc.cpp
  
  namespace Upp {
  
-@@ -1238,3 +1240,5 @@
+@@ -1173,24 +1175,52 @@
+ 		EscValue a = GetExp();
+ 		PassChar(')');
+ 		PassChar('{');
+-		while(!Char('}')) {
++		// Pass 1: find the matching case label and the default label without
++		// running any statements. Case labels are read in source order until a match.
++		bool matched = false;
++		bool has_default = false;
++		Pos match_pos, default_pos;
++		while(!IsChar('}')) {
+ 			if(Id("case")) {
+ 				EscValue b = GetExp();
+ 				PassChar(':');
+-				if(a == b) {
+-					FinishSwitch();
+-					break;
++				if(!matched && a == b) {
++					matched = true;
++					match_pos = GetPos();
+ 				}
+ 			}
+ 			else
+ 			if(Id("default")) {
+ 				PassChar(':');
+-				FinishSwitch();
+-				break;
++				if(!has_default) {
++					has_default = true;
++					default_pos = GetPos();
++				}
+ 			}
+ 			else
+ 				SkipStatement();
+ 		}
++		const char *end_ptr = GetPtr();
++		Pos end_pos = GetPos();
++		// Pass 2: run from the chosen label, falling through later clauses until
++		// break, return or continue, or the closing brace.
++		if(matched || has_default) {
++			SetPos(matched ? match_pos : default_pos);
++			while(no_break && no_return && no_continue && GetPtr() < end_ptr) {
++				if(Id("case")) {
++					SRVal r;
++					Exp(r);
++					PassChar(':');
++				}
++				else
++				if(Id("default"))
++					PassChar(':');
++				else
++					DoStatement();
++			}
++		}
++		SetPos(end_pos);
++		PassChar('}');
+ 		loop--;
+ 		no_break = true;
+ 	}
+@@ -1238,3 +1268,5 @@
  }
  
  }
 +
 +#endif
 diff -ruN a/Esc.h b/Esc.h
---- a/Esc.h	2026-12-15 02:45:03.265696976 +0200
-+++ b/Esc.h	2026-12-15 02:45:03.272468504 +0200
-@@ -3,6 +3,13 @@
+--- a/Esc.h	2026-12-15 20:53:26.205267926 +0200
++++ b/Esc.h	2026-12-15 20:53:26.210657892 +0200
+@@ -2,7 +2,15 @@
+ #define _ESC_ESC_H_
  
  #include <Core/Core.h>
++#include <Core/Ext/Process.h>
  
-+// Esc engine selection. Default: tree-walking interpreter (upstream).
-+// Define flagESC_IR (mainconfig of the application) to use the IR bytecode VM.
-+#ifdef flagESC_IR
-+	#define USE_ESC_BYTECODE 1
-+#else
++// Esc engine selection. Default: IR bytecode VM.
++// Define flagESC_TREE (mainconfig value TREE) to use the tree-walking interpreter.
++#ifdef flagESC_TREE
 +	#define USE_ESC_BYTECODE 0
++#else
++	#define USE_ESC_BYTECODE 1
 +#endif
  
  namespace Upp {
  
-@@ -60,11 +67,14 @@
+@@ -60,11 +68,14 @@
  	const Vector<EscValue>& GetArray() const;
  	EscValue                ArrayGet(int i) const;
  	EscValue                ArrayGet(int i, int n) const;
@@ -1592,7 +1625,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  	operator WString() const;
  	operator String() const                     { return operator WString().ToString(); }
-@@ -75,12 +85,16 @@
+@@ -75,12 +86,16 @@
  
  	bool                                 IsMap() const         { return type == ESC_MAP; }
  	const VectorMap<EscValue, EscValue>& GetMap() const;
@@ -1609,7 +1642,7 @@ diff -ruN a/Esc.h b/Esc.h
  	EscLambda&                           CreateLambda();
  
  
-@@ -97,6 +111,14 @@
+@@ -97,6 +112,14 @@
  	hash_t   GetHashValue() const;
  	bool     operator==(const EscValue& a) const;
  	bool     operator!=(const EscValue& a) const              { return !(*this == a); }
@@ -1624,7 +1657,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  	String ToString(int maxlen = INT_MAX, int indent_step = 4, bool hex = false, int indent = 0) const;
  
-@@ -151,6 +173,40 @@
+@@ -151,6 +174,40 @@
  	return GetMap().Get(key, EscValue());
  }
  
@@ -1665,7 +1698,7 @@ diff -ruN a/Esc.h b/Esc.h
  struct EscHandle {
  	Atomic   refcount;
  
-@@ -161,6 +217,10 @@
+@@ -161,6 +218,10 @@
  	virtual ~EscHandle()       {}
  };
  
@@ -1676,7 +1709,7 @@ diff -ruN a/Esc.h b/Esc.h
  class EscLambda {
  	Atomic   refcount;
  
-@@ -182,6 +242,10 @@
+@@ -182,6 +243,10 @@
  	bool                  varargs;
  	String                filename;
  	int                   line;
@@ -1687,7 +1720,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  private:
  	EscLambda(const EscLambda&);
-@@ -200,6 +264,10 @@
+@@ -200,6 +265,10 @@
  EscValue ReadLambda(CParser& p, bool args = true, const char *alt_args = nullptr);
  EscValue ReadLambda(const char *s);
  
@@ -1698,7 +1731,7 @@ diff -ruN a/Esc.h b/Esc.h
  struct Esc : public CParser {
  	struct SRVal : Moveable<SRVal> {
  		EscValue *lval;
-@@ -287,10 +355,17 @@
+@@ -287,10 +356,17 @@
  	~Esc() { stack_level = r_stack_level; }
  };
  
@@ -1718,7 +1751,7 @@ diff -ruN a/Esc.h b/Esc.h
  	EscValue          ret_val;
  	String            id;
  
-@@ -310,10 +385,12 @@
+@@ -310,10 +386,12 @@
  	double       Number(int i);
  	int          Int(int i);
  
@@ -1732,18 +1765,55 @@ diff -ruN a/Esc.h b/Esc.h
  void Escape(ArrayMap<String, EscValue>& globals, const char *function, void (*escape)(EscEscape& e));
  
  inline // resolve overloading with Function...
+@@ -331,10 +409,10 @@
+ void     LambdaArgs(CParser& p, EscLambda& l);
+ 
+ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
+-                 const EscValue& lambda, Vector<EscValue>& arg, int64 oplimit = 50000);
++                 const EscValue& lambda, Vector<EscValue>& arg, int64 oplimit = 50000, Event<ProcMsg&> WhenMsg=Event<ProcMsg&>());
+ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
+                  const char *name, Vector<EscValue>& arg, int64 oplimit = 50000);
+-EscValue Execute(ArrayMap<String, EscValue>& global, const char *name, int64 oplimit = 50000);
++EscValue Execute(ArrayMap<String, EscValue>& global, const char *name, int64 oplimit = 50000, Event<ProcMsg&> WhenMsg=Event<ProcMsg&>());
+ 
+ EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit);
+ EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit = 50000);
+@@ -350,6 +428,19 @@
+ String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
+                 int64 oplimit64 = 50000, String (*format)(const Value& v) = StdFormat);
+ 
++struct EscSession {
++	One<Esc> esc;
++	void Stop();
++	EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++	                 const EscValue& lambda, Vector<EscValue>& arg, int64 oplimit = 50000, Event<ProcMsg&> WhenMsg=Event<ProcMsg&>());
++	EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++	                 const char *name, Vector<EscValue>& arg, int64 oplimit = 50000);
++	EscValue Execute(ArrayMap<String, EscValue>& global, const char *name, int64 oplimit = 50000, Event<ProcMsg&> WhenMsg=Event<ProcMsg&>());
++	EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit);
++	EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit = 50000);
++	EscValue Evaluate(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit = 50000);
++};
++
+ }
+ 
+ #endif
+\ Ei rivinvaihtoa tiedoston lopussa
 diff -ruN a/EscRun.cpp b/EscRun.cpp
---- a/EscRun.cpp	2026-12-15 02:45:03.266395173 +0200
-+++ b/EscRun.cpp	2026-12-15 02:45:03.273394565 +0200
-@@ -174,6 +174,8 @@
+--- a/EscRun.cpp	2026-12-15 20:53:26.205991324 +0200
++++ b/EscRun.cpp	2026-12-15 20:53:26.211414874 +0200
+@@ -174,8 +174,10 @@
  	}
  }
  
 +#if !USE_ESC_BYTECODE
 +
  EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
-                  const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit)
+-                 const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit)
++                 const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit, Event<ProcMsg&> WhenMsg)
  {
+ 	const EscLambda& l = lambda.GetLambda();
+ 	if(arg.GetCount() != l.arg.GetCount()) {
 @@ -199,6 +201,8 @@
  	return ret;
  }
@@ -1753,8 +1823,20 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
                   const char *name, Vector<EscValue>& arg, int64 op_limit)
  {
-@@ -220,6 +224,8 @@
+@@ -211,15 +215,14 @@
  	return EscValue();
+ }
+ 
+-EscValue Execute(ArrayMap<String, EscValue>& global, const char *name, int64 op_limit)
++EscValue Execute(ArrayMap<String, EscValue>& global, const char *name, int64 op_limit, Event<ProcMsg&> WhenMsg)
+ {
+-	int ii = global.Find(String(name));
+-	Vector<EscValue> arg;
+-	if(ii >= 0 && global[ii].IsLambda())
+-		return Execute(global, NULL, global[ii], arg, op_limit);
+-	return EscValue();
++	EscSession s;
++	return s.Execute(global, name, op_limit, WhenMsg);
  }
  
 +#if !USE_ESC_BYTECODE
@@ -1762,7 +1844,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
  {
  	Esc sub(global, expression, oplimit, "", 0);
-@@ -232,6 +238,8 @@
+@@ -232,6 +235,8 @@
  	return v;
  }
  
@@ -1771,7 +1853,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit)
  {
  	return Evaluatexl(expression, global, oplimit);
-@@ -246,6 +254,8 @@
+@@ -246,6 +251,8 @@
  	return EscValue();
  }
  
@@ -1780,29 +1862,18 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
                  int64 oplimit, String (*format)(const Value& v))
  {
-@@ -300,4 +310,6 @@
+@@ -300,4 +307,94 @@
  	return out;
  }
  
 +#endif
 +
- }
-diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
---- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/EscRunIR.cpp	2026-12-15 02:45:03.277836042 +0200
-@@ -0,0 +1,84 @@
-+#include "Esc.h"
++// EscSession: owns the VM of the last Execute (IR engine) so Stop() can reach it.
 +
-+#if USE_ESC_BYTECODE
-+
-+// IR bytecode engine entry points (flagESC_IR). The tree-walking counterparts
-+// live in EscRun.cpp and are compiled only when USE_ESC_BYTECODE is 0.
-+
-+namespace Upp {
-+
-+EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
-+                 const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit)
++EscValue EscSession::Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++                             const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit, Event<ProcMsg&> WhenMsg)
 +{
++#if USE_ESC_BYTECODE
 +	const EscLambda& l = lambda.GetLambda();
 +	if(arg.GetCount() != l.arg.GetCount()) {
 +		String argnames;
@@ -1812,8 +1883,10 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +	}
 +	EscValue ret;
 +	{
-+		Esc sub(global, op_limit, lambda.GetLambdaRW());
++		this->esc = new Esc(global, op_limit, lambda.GetLambdaRW());
++		auto& sub = *this->esc;
 +		EscValue& sub_self = sub.Self();
++		sub.WhenMsg = WhenMsg;
 +		if(self)
 +			sub_self = *self;
 +		for(int i = 0; i < l.arg.GetCount(); i++)
@@ -1830,6 +1903,78 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +		ret = sub.return_value;
 +	}
 +	return ret;
++#else
++	return Upp::Execute(global, self, lambda, arg, op_limit);
++#endif
++}
++
++EscValue EscSession::Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++                             const char *name, Vector<EscValue>& arg, int64 op_limit)
++{
++	if(!self->IsMap())
++		return EscValue();
++	const VectorMap<EscValue, EscValue>& m = self->GetMap();
++	int ii = m.Find(String(name));
++	if(ii >= 0 && m[ii].IsLambda())
++		return this->Execute(global, self, m[ii], arg, op_limit);
++	return EscValue();
++}
++
++EscValue EscSession::Execute(ArrayMap<String, EscValue>& global, const char *name, int64 op_limit, Event<ProcMsg&> WhenMsg)
++{
++	int ii = global.Find(String(name));
++	Vector<EscValue> arg;
++	if(ii >= 0 && global[ii].IsLambda())
++		return this->Execute(global, NULL, global[ii], arg, op_limit, WhenMsg);
++	return EscValue();
++}
++
++EscValue EscSession::Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
++{
++	return Upp::Evaluatexl(expression, global, oplimit);
++}
++
++EscValue EscSession::Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit)
++{
++	return Upp::Evaluatexl(expression, global, oplimit);
++}
++
++EscValue EscSession::Evaluate(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit)
++{
++	try {
++		return this->Evaluatex(expression, global, oplimit);
++	}
++	catch(CParser::Error&) {}
++	return EscValue();
++}
++
++void EscSession::Stop()
++{
++#if USE_ESC_BYTECODE
++	if(esc)
++		esc->Stop();
++#endif
++}
++
+ }
+diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
+--- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
++++ b/EscRunIR.cpp	2026-12-15 20:53:26.212703779 +0200
+@@ -0,0 +1,151 @@
++#include "Esc.h"
++
++#if USE_ESC_BYTECODE
++
++// IR bytecode engine entry points (flagESC_IR). The tree-walking counterparts
++// live in EscRun.cpp and are compiled only when USE_ESC_BYTECODE is 0.
++
++namespace Upp {
++
++EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
++                 const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit, Event<ProcMsg&> WhenMsg)
++{
++	EscSession s;
++	return s.Execute(global, self, lambda, arg, op_limit, WhenMsg);
 +}
 +
 +EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
@@ -1850,24 +1995,116 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +	return v;
 +}
 +
-+// Template expansion (<: ... :>) is not implemented by the IR VM yet
-+// (Esc::RunExpand is a stub). Each <: ... :> section is reported in place
-+// instead of being evaluated, so callers see a visible error marker.
++// Template expansion (<: ... :>). Same section forms as the tree-walker:
++//   <:{ block }:>   run the block, output its return value
++//   <:!name lambda:> define a global lambda
++//   <:?expr:>       set the output condition from expr
++//   <:/:>, <:.:>    toggle / enable the output condition
++//   <:expr:>        output the value of expr
++// Expression sections are compiled and run by the IR VM; block sections are
++// delimited by a brace scan first.
 +String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
 +                int64 oplimit, String (*format)(const Value& v))
 +{
 +	String out;
 +	const char *term = doc;
++	bool cond = true;
 +	while(*term) {
 +		if(term[0] == '<' && term[1] == ':') {
-+			const char *end = strstr(term + 2, ":>");
-+			out << "(#ERROR: Expand is not supported by the IR engine#)";
-+			if(!end)
-+				break;
-+			term = end + 2;
++			term += 2;
++			try {
++				EscValue v;
++				int64 ops = oplimit;
++				while(*term == ' ' || *term == '\t' || *term == '\r' || *term == '\n')
++					term++;
++				if(*term == '{') {
++					CParser bp(term);
++					int level = 0;
++					do {
++						if(bp.Char('{'))
++							level++;
++						else
++						if(bp.Char('}'))
++							level--;
++						else
++							bp.SkipTerm();
++					}
++					while(level > 0 && !bp.IsEof());
++					// A block that falls off its end yields no value: close it with "return;".
++					String block(term, (int)(bp.GetPtr() - term));
++					int close = block.GetCount() - 1;
++					while(close > 0 && block[close] != '}')
++						close--;
++					block = block.Mid(0, close) + " return; }";
++					Esc sub(global, block, ops, "", 0);
++					{
++						auto& var = sub.Var();
++						for(int i = 0; i < global.GetCount(); i++)
++							var.Add(global.GetKey(i), global[i]);
++					}
++					sub.Run();
++					if(sub.IsFailed())
++						throw CParser::Error("block failed");
++					v = sub.return_value;
++					term = bp.GetPtr();
++				}
++				else
++				if(*term == '!') {
++					CParser cp(term + 1);
++					String id = cp.ReadId();
++					EscValue& g = global.GetPut(id);
++					g = ReadLambda(cp);
++					term = cp.GetPtr();
++				}
++				else
++				if(*term == '/') {
++					cond = !cond;
++					term++;
++				}
++				else
++				if(*term == '.') {
++					cond = true;
++					term++;
++				}
++				else {
++					bool is_cond = (*term == '?');
++					const char *code = is_cond ? term + 1 : term;
++					Esc sub(global, code, ops, "", 0);
++					{
++						auto& var = sub.Var();
++						for(int i = 0; i < global.GetCount(); i++)
++							var.Add(global.GetKey(i), global[i]);
++					}
++					EscValue r = sub.GetExp();
++					if(sub.IsFailed())
++						throw CParser::Error("expression failed");
++					if(is_cond)
++						cond = IsTrue(r);
++					else
++						v = r;
++					term = code + sub.GetCodeLength();
++				}
++				if(cond)
++					out << format(StdValueFromEsc(v));
++				while(*term == ' ' || *term == '\t' || *term == '\r' || *term == '\n')
++					term++;
++				if(term[0] != ':' || term[1] != '>')
++					throw CParser::Error("missing :>" + String(term));
++				term += 2;
++			}
++			catch(CParser::Error& e) {
++				out << "(#ERROR: " << e << "#)";
++				const char *end = strstr(term, ":>");
++				if(!end)
++					break;
++				term = end + 2;
++			}
 +		}
-+		else
-+			out.Cat(*term++);
++		else {
++			if(cond)
++				out.Cat(*term);
++			term++;
++		}
 +	}
 +	return out;
 +}
@@ -1876,8 +2113,8 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +
 +#endif
 diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
---- a/EscStdLib.cpp	2026-12-15 02:45:03.266476538 +0200
-+++ b/EscStdLib.cpp	2026-12-15 02:45:03.273600537 +0200
+--- a/EscStdLib.cpp	2026-12-15 20:53:26.206077317 +0200
++++ b/EscStdLib.cpp	2026-12-15 20:53:26.211442056 +0200
 @@ -91,7 +91,7 @@
  }
  
@@ -1888,8 +2125,8 @@ diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
  		return esc->DoCompare(a, b, "< (sort)") < 0;
  	}
 diff -ruN a/Esc.upp b/Esc.upp
---- a/Esc.upp	2026-12-15 02:45:03.265946430 +0200
-+++ b/Esc.upp	2026-12-15 02:45:03.272756712 +0200
+--- a/Esc.upp	2026-12-15 20:53:26.205502623 +0200
++++ b/Esc.upp	2026-12-15 20:53:26.210910153 +0200
 @@ -12,6 +12,12 @@
  	EscRun.cpp,
  	EscStdLib.cpp,
@@ -1904,8 +2141,8 @@ diff -ruN a/Esc.upp b/Esc.upp
  	srcdoc.tpp,
  	Copying;
 diff -ruN a/EscValue.cpp b/EscValue.cpp
---- a/EscValue.cpp	2026-12-15 02:45:03.266662552 +0200
-+++ b/EscValue.cpp	2026-12-15 02:45:03.273801940 +0200
+--- a/EscValue.cpp	2026-12-15 20:53:26.206267400 +0200
++++ b/EscValue.cpp	2026-12-15 20:53:26.211467915 +0200
 @@ -90,6 +90,12 @@
  	return *lambda;
  }
@@ -1941,7 +2178,7 @@ diff -ruN a/EscValue.cpp b/EscValue.cpp
  	if(a.IsNumber())
 diff -ruN a/IR.h b/IR.h
 --- a/IR.h	1970-01-01 02:00:00.000000000 +0200
-+++ b/IR.h	2026-12-15 02:45:03.278258525 +0200
++++ b/IR.h	2026-12-15 20:53:26.213194003 +0200
 @@ -0,0 +1,110 @@
 +#ifndef _Esc_IR_h_
 +#define _Esc_IR_h_
@@ -2055,7 +2292,7 @@ diff -ruN a/IR.h b/IR.h
 +#endif
 diff -ruN a/IrList.inl b/IrList.inl
 --- a/IrList.inl	1970-01-01 02:00:00.000000000 +0200
-+++ b/IrList.inl	2026-12-15 02:45:03.277154125 +0200
++++ b/IrList.inl	2026-12-15 20:53:26.212611533 +0200
 @@ -0,0 +1,105 @@
 +IR(LABEL)
 +
@@ -2164,8 +2401,8 @@ diff -ruN a/IrList.inl b/IrList.inl
 +IR(ASSERT_SELF_NONVOID)
 diff -ruN a/IrVM.cpp b/IrVM.cpp
 --- a/IrVM.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/IrVM.cpp	2026-12-15 02:45:03.278047764 +0200
-@@ -0,0 +1,1875 @@
++++ b/IrVM.cpp	2026-12-15 20:53:26.212902367 +0200
+@@ -0,0 +1,1865 @@
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
 +
@@ -2262,17 +2499,6 @@ diff -ruN a/IrVM.cpp b/IrVM.cpp
 +	flag.Stop();
 +}
 +
-+bool Esc::RunExpand(String& out) {
-+	Call& c = calls.Add();
-+	c.type = FN_EXPAND;
-+	Run();
-+	//v = c.out_var
-+	//if(cond)
-+	//	out << format(StdValueFromEsc(v));
-+	TODO
-+	return false;
-+}
-+
 +void Compile(ArrayMap<String, EscValue>& global, EscValue *self, EscValue& lambda)
 +{
 +	EscLambda& l = lambda.GetLambdaRW();
@@ -2324,9 +2550,7 @@ diff -ruN a/IrVM.cpp b/IrVM.cpp
 +		
 +		EscCompiler comp(code, filename, line);
 +		
-+		if (c.type == FN_EXPAND)
-+			c.out_var = comp.GetExpand(); // untested
-+		else if (c.get_exp)
++		if (c.get_exp)
 +			c.out_var = comp.GetExp();
 +		else
 +			comp.Run();
@@ -2342,7 +2566,10 @@ diff -ruN a/IrVM.cpp b/IrVM.cpp
 +			comp.SwapIR(c.tmp_ir);
 +		
 +		comp.Spaces();
-+		code_len = comp.GetPtr() - code.Begin();
++		// Only the top-level string compile defines the section length; lambda
++		// bodies compiled later must not overwrite it.
++		if (c.type == STRING)
++			code_len = comp.GetPtr() - code.Begin();
 +		ASSERT(code_len >= 0);
 +	}
 +}
