@@ -1,10 +1,14 @@
-diff -uNr -x '*.o' -x '*.a' -x '*.obj' GLDraw_a/GLDraw.h GLDraw_b/GLDraw.h
---- a/GLDraw.h	2026-10-31 17:16:38.861507700 +0200
-+++ b/GLDraw.h	2026-11-09 21:19:49.637217221 +0200
-@@ -21,1 +21,5 @@
--#include <GL/gl.h>
+--- GLDraw_a/GLDraw.h	2026-12-18 16:52:58.280253624 +0200
++++ GLDraw_b/GLDraw.h	2026-12-18 16:52:58.296899499 +0200
+@@ -18,7 +18,11 @@
+ 
+ #define GL_COMB_OPT
+ 
 +#if defined(__APPLE__)
 +#include <OpenGL/gl.h>
 +#else
-+#include <GL/gl.h>
+ #include <GL/gl.h>
 +#endif
+ 
+ #ifdef Complex
+ #undef Complex

@@ -1,12 +1,9 @@
-diff -ruN a/Bytecode.cpp b/Bytecode.cpp
---- a/Bytecode.cpp	1970-01-01 02:00:00.000000000 +0200
-<<<<<<< HEAD
-+++ b/Bytecode.cpp	2026-12-15 20:53:26.212673501 +0200
+diff --git a/Bytecode.cpp b/Bytecode.cpp
+new file mode 100644
+index 0000000..d71b2f3
+--- /dev/null
++++ b/Bytecode.cpp
 @@ -0,0 +1,1160 @@
-=======
-+++ b/Bytecode.cpp	2026-12-15 19:24:01.614254198 +0200
-@@ -0,0 +1,1189 @@
->>>>>>> fix-tree-switch
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
 +
@@ -1167,15 +1164,12 @@ diff -ruN a/Bytecode.cpp b/Bytecode.cpp
 +}
 +
 +#endif
-diff -ruN a/Bytecode.h b/Bytecode.h
---- a/Bytecode.h	1970-01-01 02:00:00.000000000 +0200
-<<<<<<< HEAD
-+++ b/Bytecode.h	2026-12-15 20:53:26.212642993 +0200
+diff --git a/Bytecode.h b/Bytecode.h
+new file mode 100644
+index 0000000..c7aeb57
+--- /dev/null
++++ b/Bytecode.h
 @@ -0,0 +1,308 @@
-=======
-+++ b/Bytecode.h	2026-12-15 19:24:01.614222939 +0200
-@@ -0,0 +1,311 @@
->>>>>>> fix-tree-switch
 +#ifndef _Esc_Bytecode_h_
 +#define _Esc_Bytecode_h_
 +
@@ -1484,60 +1478,10 @@ diff -ruN a/Bytecode.h b/Bytecode.h
 +void Compile(ArrayMap<String, EscValue>& global, EscValue *self, EscValue& lambda);
 +
 +#endif
-diff -ruN a/EscArray.cpp b/EscArray.cpp
-<<<<<<< HEAD
---- a/EscArray.cpp	2026-12-15 20:53:26.205698446 +0200
-+++ b/EscArray.cpp	2026-12-15 20:53:26.211154268 +0200
-=======
---- a/EscArray.cpp	2026-12-15 19:24:01.612440428 +0200
-+++ b/EscArray.cpp	2026-12-15 19:24:01.613841203 +0200
->>>>>>> fix-tree-switch
-@@ -29,6 +29,15 @@
- 	return t;
- }
- 
-+EscValue EscValue::ArrayGetDef(int i, EscValue def) const
-+{
-+	LTIMING("ArrayGetDef");
-+	const Vector<EscValue>& sa = GetArray();
-+	if (i >= 0 && i < sa.GetCount())
-+		return sa[i];
-+	return def;
-+}
-+
- void EscValue::SetEmptyArray()
- {
- 	Free();
-@@ -42,6 +51,21 @@
- 	CloneArray().At(i) = val;
- }
- 
-+void EscValue::ArrayRemoveValue(EscValue val)
-+{
-+	LTIMING("ArrayRemoveValue");
-+	if (array) {
-+		Vector<int> rmlist;
-+		for(int i = 0; i < array->array.GetCount(); i++)
-+			if (array->array[i] == val)
-+				rmlist << i;
-+		if (!rmlist.IsEmpty()) {
-+			auto& arr = CloneArray();
-+			arr.Remove(rmlist);
-+		}
-+	}
-+}
-+
- void EscValue::ArrayAdd(EscValue val)
- {
- 	LTIMING("ArrayAdd");
-diff -ruN a/Esc.cpp b/Esc.cpp
-<<<<<<< HEAD
---- a/Esc.cpp	2026-12-15 20:53:26.205064689 +0200
-+++ b/Esc.cpp	2026-12-15 20:53:26.210611213 +0200
-=======
---- a/Esc.cpp	2026-12-15 19:24:01.612351879 +0200
-+++ b/Esc.cpp	2026-12-15 19:24:01.613751732 +0200
->>>>>>> fix-tree-switch
+diff --git a/Esc.cpp b/Esc.cpp
+index f9429fb..b1b497e 100644
+--- a/Esc.cpp
++++ b/Esc.cpp
 @@ -1,5 +1,7 @@
  #include <Esc/Esc.h>
  
@@ -1546,7 +1490,7 @@ diff -ruN a/Esc.cpp b/Esc.cpp
  
  namespace Upp {
  
-@@ -1173,24 +1175,52 @@
+@@ -1173,24 +1175,52 @@ void  Esc::DoStatement()
  		EscValue a = GetExp();
  		PassChar(')');
  		PassChar('{');
@@ -1605,26 +1549,21 @@ diff -ruN a/Esc.cpp b/Esc.cpp
  		loop--;
  		no_break = true;
  	}
-@@ -1238,3 +1268,5 @@
+@@ -1238,3 +1268,5 @@ void  Esc::Run()
  }
  
  }
 +
 +#endif
-diff -ruN a/Esc.h b/Esc.h
-<<<<<<< HEAD
---- a/Esc.h	2026-12-15 20:53:26.205267926 +0200
-+++ b/Esc.h	2026-12-15 20:53:26.210657892 +0200
+diff --git a/Esc.h b/Esc.h
+index f6b5b76..073c1c0 100644
+--- a/Esc.h
++++ b/Esc.h
 @@ -2,7 +2,15 @@
  #define _ESC_ESC_H_
-=======
---- a/Esc.h	2026-12-15 19:24:01.612387126 +0200
-+++ b/Esc.h	2026-12-15 19:24:01.613786138 +0200
-@@ -3,6 +3,13 @@
->>>>>>> fix-tree-switch
  
  #include <Core/Core.h>
-+#include <Core/Ext/Process.h>
++#include <Core/Ext/Ext.h>
  
 +// Esc engine selection. Default: IR bytecode VM.
 +// Define flagESC_TREE (mainconfig value TREE) to use the tree-walking interpreter.
@@ -1636,7 +1575,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  namespace Upp {
  
-@@ -60,11 +68,14 @@
+@@ -60,11 +68,14 @@ public:
  	const Vector<EscValue>& GetArray() const;
  	EscValue                ArrayGet(int i) const;
  	EscValue                ArrayGet(int i, int n) const;
@@ -1651,7 +1590,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  	operator WString() const;
  	operator String() const                     { return operator WString().ToString(); }
-@@ -75,12 +86,16 @@
+@@ -75,12 +86,16 @@ public:
  
  	bool                                 IsMap() const         { return type == ESC_MAP; }
  	const VectorMap<EscValue, EscValue>& GetMap() const;
@@ -1668,7 +1607,7 @@ diff -ruN a/Esc.h b/Esc.h
  	EscLambda&                           CreateLambda();
  
  
-@@ -97,6 +112,14 @@
+@@ -97,6 +112,14 @@ public:
  	hash_t   GetHashValue() const;
  	bool     operator==(const EscValue& a) const;
  	bool     operator!=(const EscValue& a) const              { return !(*this == a); }
@@ -1683,7 +1622,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  	String ToString(int maxlen = INT_MAX, int indent_step = 4, bool hex = false, int indent = 0) const;
  
-@@ -151,6 +174,40 @@
+@@ -151,6 +174,40 @@ EscValue EscValue::MapGet(EscValue key) const
  	return GetMap().Get(key, EscValue());
  }
  
@@ -1724,7 +1663,7 @@ diff -ruN a/Esc.h b/Esc.h
  struct EscHandle {
  	Atomic   refcount;
  
-@@ -161,6 +218,10 @@
+@@ -161,6 +218,10 @@ struct EscHandle {
  	virtual ~EscHandle()       {}
  };
  
@@ -1735,7 +1674,7 @@ diff -ruN a/Esc.h b/Esc.h
  class EscLambda {
  	Atomic   refcount;
  
-@@ -182,6 +243,10 @@
+@@ -182,6 +243,10 @@ public:
  	bool                  varargs;
  	String                filename;
  	int                   line;
@@ -1746,7 +1685,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  private:
  	EscLambda(const EscLambda&);
-@@ -200,6 +265,10 @@
+@@ -200,6 +265,10 @@ void     SkipBlock(CParser& p);
  EscValue ReadLambda(CParser& p, bool args = true, const char *alt_args = nullptr);
  EscValue ReadLambda(const char *s);
  
@@ -1757,7 +1696,7 @@ diff -ruN a/Esc.h b/Esc.h
  struct Esc : public CParser {
  	struct SRVal : Moveable<SRVal> {
  		EscValue *lval;
-@@ -287,10 +356,17 @@
+@@ -287,10 +356,17 @@ struct Esc : public CParser {
  	~Esc() { stack_level = r_stack_level; }
  };
  
@@ -1777,7 +1716,7 @@ diff -ruN a/Esc.h b/Esc.h
  	EscValue          ret_val;
  	String            id;
  
-@@ -310,10 +386,12 @@
+@@ -310,10 +386,12 @@ struct EscEscape {
  	double       Number(int i);
  	int          Int(int i);
  
@@ -1791,7 +1730,7 @@ diff -ruN a/Esc.h b/Esc.h
  void Escape(ArrayMap<String, EscValue>& globals, const char *function, void (*escape)(EscEscape& e));
  
  inline // resolve overloading with Function...
-@@ -331,10 +409,10 @@
+@@ -331,10 +409,10 @@ void StdLib(ArrayMap<String, EscValue>& global);
  void     LambdaArgs(CParser& p, EscLambda& l);
  
  EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
@@ -1804,7 +1743,7 @@ diff -ruN a/Esc.h b/Esc.h
  
  EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit);
  EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit = 50000);
-@@ -350,6 +428,19 @@
+@@ -350,6 +428,19 @@ bool     IsTime(const EscValue& v);
  String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
                  int64 oplimit64 = 50000, String (*format)(const Value& v) = StdFormat);
  
@@ -1824,17 +1763,71 @@ diff -ruN a/Esc.h b/Esc.h
  }
  
  #endif
-\ Ei rivinvaihtoa tiedoston lopussa
-diff -ruN a/EscRun.cpp b/EscRun.cpp
-<<<<<<< HEAD
---- a/EscRun.cpp	2026-12-15 20:53:26.205991324 +0200
-+++ b/EscRun.cpp	2026-12-15 20:53:26.211414874 +0200
-@@ -174,8 +174,10 @@
-=======
---- a/EscRun.cpp	2026-12-15 19:24:01.612490884 +0200
-+++ b/EscRun.cpp	2026-12-15 19:24:01.613892951 +0200
-@@ -174,6 +174,8 @@
->>>>>>> fix-tree-switch
+\ No newline at end of file
+diff --git a/Esc.upp b/Esc.upp
+index c226eed..7474dc5 100644
+--- a/Esc.upp
++++ b/Esc.upp
+@@ -12,6 +12,12 @@ file
+ 	EscRun.cpp,
+ 	EscStdLib.cpp,
+ 	Value.cpp,
++	EscRunIR.cpp,
++	IR.h,
++	IrList.inl,
++	Bytecode.h,
++	Bytecode.cpp,
++	IrVM.cpp,
+ 	Info readonly separator,
+ 	srcdoc.tpp,
+ 	Copying;
+diff --git a/EscArray.cpp b/EscArray.cpp
+index d92d5b5..d344e30 100644
+--- a/EscArray.cpp
++++ b/EscArray.cpp
+@@ -29,6 +29,15 @@ EscValue EscValue::ArrayGet(int i, int n) const
+ 	return t;
+ }
+ 
++EscValue EscValue::ArrayGetDef(int i, EscValue def) const
++{
++	LTIMING("ArrayGetDef");
++	const Vector<EscValue>& sa = GetArray();
++	if (i >= 0 && i < sa.GetCount())
++		return sa[i];
++	return def;
++}
++
+ void EscValue::SetEmptyArray()
+ {
+ 	Free();
+@@ -42,6 +51,21 @@ void EscValue::ArraySet(int i, EscValue val)
+ 	CloneArray().At(i) = val;
+ }
+ 
++void EscValue::ArrayRemoveValue(EscValue val)
++{
++	LTIMING("ArrayRemoveValue");
++	if (array) {
++		Vector<int> rmlist;
++		for(int i = 0; i < array->array.GetCount(); i++)
++			if (array->array[i] == val)
++				rmlist << i;
++		if (!rmlist.IsEmpty()) {
++			auto& arr = CloneArray();
++			arr.Remove(rmlist);
++		}
++	}
++}
++
+ void EscValue::ArrayAdd(EscValue val)
+ {
+ 	LTIMING("ArrayAdd");
+diff --git a/EscRun.cpp b/EscRun.cpp
+index 4014f8d..573a134 100644
+--- a/EscRun.cpp
++++ b/EscRun.cpp
+@@ -174,8 +174,10 @@ void Scan(ArrayMap<String, EscValue>& global, const char *file, const char *file
  	}
  }
  
@@ -1846,7 +1839,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  {
  	const EscLambda& l = lambda.GetLambda();
  	if(arg.GetCount() != l.arg.GetCount()) {
-@@ -199,6 +201,8 @@
+@@ -199,6 +201,8 @@ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
  	return ret;
  }
  
@@ -1855,7 +1848,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
                   const char *name, Vector<EscValue>& arg, int64 op_limit)
  {
-@@ -211,15 +215,14 @@
+@@ -211,15 +215,14 @@ EscValue Execute(ArrayMap<String, EscValue>& global, EscValue *self,
  	return EscValue();
  }
  
@@ -1876,7 +1869,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global, int64& oplimit)
  {
  	Esc sub(global, expression, oplimit, "", 0);
-@@ -232,6 +235,8 @@
+@@ -232,6 +235,8 @@ EscValue Evaluatexl(const char *expression, ArrayMap<String, EscValue>& global,
  	return v;
  }
  
@@ -1885,7 +1878,7 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  EscValue Evaluatex(const char *expression, ArrayMap<String, EscValue>& global, int64 oplimit)
  {
  	return Evaluatexl(expression, global, oplimit);
-@@ -246,6 +251,8 @@
+@@ -246,6 +251,8 @@ EscValue Evaluate(const char *expression, ArrayMap<String, EscValue>& global, in
  	return EscValue();
  }
  
@@ -1894,22 +1887,13 @@ diff -ruN a/EscRun.cpp b/EscRun.cpp
  String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
                  int64 oplimit, String (*format)(const Value& v))
  {
-@@ -300,4 +307,94 @@
+@@ -300,4 +307,94 @@ String   Expand(const String& doc, ArrayMap<String, EscValue>& global,
  	return out;
  }
  
 +#endif
 +
-<<<<<<< HEAD
 +// EscSession: owns the VM of the last Execute (IR engine) so Stop() can reach it.
-=======
- }
-diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
---- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/EscRunIR.cpp	2026-12-15 19:24:01.614287061 +0200
-@@ -0,0 +1,84 @@
-+#include "Esc.h"
->>>>>>> fix-tree-switch
 +
 +EscValue EscSession::Execute(ArrayMap<String, EscValue>& global, EscValue *self,
 +                             const EscValue& lambda, Vector<EscValue>& arg, int64 op_limit, Event<ProcMsg&> WhenMsg)
@@ -1998,9 +1982,11 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +}
 +
  }
-diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
---- a/EscRunIR.cpp	1970-01-01 02:00:00.000000000 +0200
-+++ b/EscRunIR.cpp	2026-12-15 20:53:26.212703779 +0200
+diff --git a/EscRunIR.cpp b/EscRunIR.cpp
+new file mode 100644
+index 0000000..b4ba1cc
+--- /dev/null
++++ b/EscRunIR.cpp
 @@ -0,0 +1,151 @@
 +#include "Esc.h"
 +
@@ -2153,15 +2139,11 @@ diff -ruN a/EscRunIR.cpp b/EscRunIR.cpp
 +}
 +
 +#endif
-diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
-<<<<<<< HEAD
---- a/EscStdLib.cpp	2026-12-15 20:53:26.206077317 +0200
-+++ b/EscStdLib.cpp	2026-12-15 20:53:26.211442056 +0200
-=======
---- a/EscStdLib.cpp	2026-12-15 19:24:01.612521572 +0200
-+++ b/EscStdLib.cpp	2026-12-15 19:24:01.613919692 +0200
->>>>>>> fix-tree-switch
-@@ -91,7 +91,7 @@
+diff --git a/EscStdLib.cpp b/EscStdLib.cpp
+index 9a47ae5..7e53924 100644
+--- a/EscStdLib.cpp
++++ b/EscStdLib.cpp
+@@ -91,7 +91,7 @@ void ESC_reverse(EscEscape& e)
  }
  
  struct EscCmp {
@@ -2170,36 +2152,11 @@ diff -ruN a/EscStdLib.cpp b/EscStdLib.cpp
  	bool operator()(const EscValue& a, const EscValue& b) const {
  		return esc->DoCompare(a, b, "< (sort)") < 0;
  	}
-diff -ruN a/Esc.upp b/Esc.upp
-<<<<<<< HEAD
---- a/Esc.upp	2026-12-15 20:53:26.205502623 +0200
-+++ b/Esc.upp	2026-12-15 20:53:26.210910153 +0200
-=======
---- a/Esc.upp	2026-12-15 19:24:01.612415771 +0200
-+++ b/Esc.upp	2026-12-15 19:24:01.613816746 +0200
->>>>>>> fix-tree-switch
-@@ -12,6 +12,12 @@
- 	EscRun.cpp,
- 	EscStdLib.cpp,
- 	Value.cpp,
-+	EscRunIR.cpp,
-+	IR.h,
-+	IrList.inl,
-+	Bytecode.h,
-+	Bytecode.cpp,
-+	IrVM.cpp,
- 	Info readonly separator,
- 	srcdoc.tpp,
- 	Copying;
-diff -ruN a/EscValue.cpp b/EscValue.cpp
-<<<<<<< HEAD
---- a/EscValue.cpp	2026-12-15 20:53:26.206267400 +0200
-+++ b/EscValue.cpp	2026-12-15 20:53:26.211467915 +0200
-=======
---- a/EscValue.cpp	2026-12-15 19:24:01.612548724 +0200
-+++ b/EscValue.cpp	2026-12-15 19:24:01.613947465 +0200
->>>>>>> fix-tree-switch
-@@ -90,6 +90,12 @@
+diff --git a/EscValue.cpp b/EscValue.cpp
+index 4adffc0..62437a0 100644
+--- a/EscValue.cpp
++++ b/EscValue.cpp
+@@ -90,6 +90,12 @@ const EscLambda& EscValue::GetLambda() const
  	return *lambda;
  }
  
@@ -2212,7 +2169,7 @@ diff -ruN a/EscValue.cpp b/EscValue.cpp
  int EscValue::GetCount() const
  {
  	switch(type) {
-@@ -344,6 +350,19 @@
+@@ -344,6 +350,19 @@ int EscValue::GetInt() const
  	return IsInt() ? (int)GetInt64() : 0;
  }
  
@@ -2232,13 +2189,11 @@ diff -ruN a/EscValue.cpp b/EscValue.cpp
  bool IsTrue(const EscValue& a)
  {
  	if(a.IsNumber())
-diff -ruN a/IR.h b/IR.h
---- a/IR.h	1970-01-01 02:00:00.000000000 +0200
-<<<<<<< HEAD
-+++ b/IR.h	2026-12-15 20:53:26.213194003 +0200
-=======
-+++ b/IR.h	2026-12-15 19:24:01.614349109 +0200
->>>>>>> fix-tree-switch
+diff --git a/IR.h b/IR.h
+new file mode 100644
+index 0000000..9b0e41e
+--- /dev/null
++++ b/IR.h
 @@ -0,0 +1,110 @@
 +#ifndef _Esc_IR_h_
 +#define _Esc_IR_h_
@@ -2350,13 +2305,11 @@ diff -ruN a/IR.h b/IR.h
 +};
 +
 +#endif
-diff -ruN a/IrList.inl b/IrList.inl
---- a/IrList.inl	1970-01-01 02:00:00.000000000 +0200
-<<<<<<< HEAD
-+++ b/IrList.inl	2026-12-15 20:53:26.212611533 +0200
-=======
-+++ b/IrList.inl	2026-12-15 19:24:01.614198342 +0200
->>>>>>> fix-tree-switch
+diff --git a/IrList.inl b/IrList.inl
+new file mode 100644
+index 0000000..847a8c0
+--- /dev/null
++++ b/IrList.inl
 @@ -0,0 +1,105 @@
 +IR(LABEL)
 +
@@ -2463,15 +2416,12 @@ diff -ruN a/IrList.inl b/IrList.inl
 +
 +IR(ASSERT_SELF_MAP)
 +IR(ASSERT_SELF_NONVOID)
-diff -ruN a/IrVM.cpp b/IrVM.cpp
---- a/IrVM.cpp	1970-01-01 02:00:00.000000000 +0200
-<<<<<<< HEAD
-+++ b/IrVM.cpp	2026-12-15 20:53:26.212902367 +0200
+diff --git a/IrVM.cpp b/IrVM.cpp
+new file mode 100644
+index 0000000..aedff70
+--- /dev/null
++++ b/IrVM.cpp
 @@ -0,0 +1,1865 @@
-=======
-+++ b/IrVM.cpp	2026-12-15 19:24:01.614313131 +0200
-@@ -0,0 +1,1875 @@
->>>>>>> fix-tree-switch
 +#include "Esc.h"
 +#if USE_ESC_BYTECODE
 +
