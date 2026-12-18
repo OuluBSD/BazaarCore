@@ -110,6 +110,7 @@ class ManagerAppWindow : public TopWindow {
 	ManagerNav   nav;
 	Vector<NavNode> rows;   // rows[0] is ".." when not at the root
 	bool rebuilding = false;
+	String root_status;
 
 public:
 	ManagerAppWindow() : nav(store)
@@ -118,11 +119,7 @@ public:
 		SetRect(0, 0, 900, 540);
 		Sizeable().Zoomable();
 
-		String root;
-		if(ManagerLoadRoot(root)) {
-			store.SetRootDir(root);
-			store.LoadAll();
-		}
+		LoadStore();
 
 		// Frames first, as in examples/TUI/TuiCommander: the menu is attached before it is filled.
 		AddFrame(menu);
@@ -171,12 +168,33 @@ public:
 		Add(splitter.SizePos());
 
 		Refresh(0);
-		ReportIfEmpty();
+		ReportStatus();
 	}
 
-	// An empty list is silent otherwise; say where the store looked.
-	void ReportIfEmpty()
+	bool LoadStore()
 	{
+		String root;
+		bool has_configured_root = false;
+		if(!ManagerLoadRoot(root, has_configured_root)) {
+			root_status = "Manager configuration could not be loaded; see console output";
+			return false;
+		}
+		store.SetRootDir(root);
+		if(!store.LoadAll()) {
+			root_status = "Could not load Manager projects from " + root;
+			return false;
+		}
+		root_status = has_configured_root ? String() :
+			"Manager root not configured; using " + root + " (set with: Manager config set root <dir>)";
+		return true;
+	}
+
+	void ReportStatus()
+	{
+		if(!root_status.IsEmpty()) {
+			status.Set(root_status);
+			return;
+		}
 		if(store.Projects().IsEmpty())
 			status.Set("No Manager projects found in " + store.RootDir() + " (set the root with: Manager config set root <dir>)");
 	}
@@ -239,14 +257,11 @@ public:
 
 	void Reload()
 	{
-		String root;
-		if(ManagerLoadRoot(root)) {
-			store.SetRootDir(root);
-			store.LoadAll();
-		}
+		bool loaded = LoadStore();
 		Refresh(left.list.GetCursor());
-		status.Set("Reloaded");
-		ReportIfEmpty();
+		if(loaded)
+			status.Set("Reloaded");
+		ReportStatus();
 	}
 
 	void Done(const NavNode& target, bool ok, const char* what)

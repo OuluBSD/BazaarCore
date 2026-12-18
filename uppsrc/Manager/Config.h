@@ -14,6 +14,7 @@ struct ManagerScanRoot : Moveable<ManagerScanRoot> {
 
 bool ManagerLoadScanRoots(Vector<ManagerScanRoot>& roots);   // dirs are expanded (~)
 bool ManagerLoadRoot(String& root);
+bool ManagerLoadRoot(String& root, bool& has_configured_root);
 int CmdConfig(const Vector<String>& args);
 
 #endif

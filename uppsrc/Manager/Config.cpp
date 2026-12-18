@@ -11,12 +11,16 @@ struct ManagerConfig {
 // Machine-local only: scan roots are never kept in the repository.
 // One shared path for every Manager binary (CLI, REPL, ManagerApp GUI and TUI).
 // ConfigFile("") is keyed by the executable name, so it cannot be used for the
-// shared path; it is still read as a fallback for configs written by older builds.
+// shared path. Older builds' shared and executable-keyed files remain read-only fallbacks.
 String ManagerConfigPath() {
+    return AppendFileName(AppendFileName(GetHomeDirectory(), ".config"), "manager/config.json");
+}
+
+static String PreviousSharedConfigPath() {
     return AppendFileName(AppendFileName(AppendFileName(GetHomeDirectory(), ".config"), "u++"), "manager/config.json");
 }
 
-static String LegacyConfigPath() {
+static String LegacyExecutableConfigPath() {
     return AppendFileName(ConfigFile(""), "config.json");
 }
 
@@ -29,7 +33,9 @@ static String ExpandRoot(String path) {
 static bool ReadConfig(ManagerConfig& cfg) {
     String path = ManagerConfigPath();
     if(!FileExists(path)) {
-        String legacy = LegacyConfigPath();
+        String legacy = PreviousSharedConfigPath();
+        if(!FileExists(legacy))
+            legacy = LegacyExecutableConfigPath();
         if(!FileExists(legacy))
             return true;
         path = legacy;   // read-only fallback; the next write goes to ManagerConfigPath()
@@ -50,13 +56,21 @@ static bool WriteConfig(const ManagerConfig& cfg) {
     return true;
 }
 
-bool ManagerLoadRoot(String& root) {
+bool ManagerLoadRoot(String& root, bool& has_configured_root) {
     root = AppendFileName(GetHomeDirectory(), "Plans");
+    has_configured_root = false;
     ManagerConfig cfg;
     if(!ReadConfig(cfg)) return false;
-    if(!cfg.root.IsEmpty())
+    if(!cfg.root.IsEmpty()) {
         root = ExpandRoot(cfg.root);
+        has_configured_root = true;
+    }
     return true;
+}
+
+bool ManagerLoadRoot(String& root) {
+    bool has_configured_root;
+    return ManagerLoadRoot(root, has_configured_root);
 }
 
 bool ManagerLoadScanRoots(Vector<ManagerScanRoot>& roots) {
