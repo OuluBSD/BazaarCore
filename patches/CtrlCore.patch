@@ -2801,9 +2801,9 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiFontSys.cpp CtrlCore_b/TuiF
 +{
 +	static bool strict;
 +	ONCELOCK {
-+		// Strict mode only when explicitly enabled via UPP_TUI_STRICT_FONTS=1.
-+		// By default, standard GUI fonts (Roman, Arial, etc.) snap to cell text.
-+		strict = GetEnv("UPP_TUI_STRICT_FONTS") == "1";
++		// Strict by default: misconfigured fonts are painted as error graphics so
++		// the widget gets fixed. UPP_TUI_STRICT_FONTS=0 downgrades to snap-to-cell-text.
++		strict = GetEnv("UPP_TUI_STRICT_FONTS") != "0";
 +	}
 +	return strict;
 +}
