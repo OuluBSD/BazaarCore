@@ -14,20 +14,6 @@ NAMESPACE_UPP
 // Links are validated against the store when they are written. "repo" is accepted
 // as an alias for "project", because a repository is a project in this model.
 
-struct ManagerHumanLink : Moveable<ManagerHumanLink> {
-	String kind;   // project | phase | task
-	String ref;    // canonical: org/repo or org/repo#seq
-	void Jsonize(JsonIO& json) { json("kind", kind)("ref", ref); }
-};
-
-struct ManagerHumanRecord : Moveable<ManagerHumanRecord> {
-	String id;
-	String created;
-	String text;
-	Vector<ManagerHumanLink> links;
-	void Jsonize(JsonIO& json) { json("id", id)("created", created)("text", text)("links", links); }
-};
-
 namespace {
 
 String HumanDir(const ManagerStore& store) {
@@ -143,6 +129,15 @@ int Usage() {
 	return 1;
 }
 
+}
+
+Vector<String> ManagerHumanIds(const ManagerStore& store) {
+	bool ok;
+	return HumanIds(store, ok);
+}
+
+bool ManagerHumanLoad(const ManagerStore& store, const String& id, ManagerHumanRecord& r) {
+	return LoadHuman(store, id, r);
 }
 
 int CmdHuman(ManagerStore& store, const Vector<String>& args) {
