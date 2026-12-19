@@ -162,6 +162,10 @@ public:
 			});
 		});
 
+		// WhenSel fires on every cursor change (keyboard and mouse), so R follows L.
+		// It can run before ArrayCtrl stores the new cursor, so the refresh is posted
+		// and reads the cursor after the current event has finished.
+		left.list.WhenSel        = [=] { if(!rebuilding) PostCallback([=] { ShowDetail(); }); };
 		left.list.WhenLeftClick  = [=] { ShowDetail(); };
 
 		splitter.Horz(left, detail);
@@ -220,6 +224,8 @@ public:
 			left.list.SetCursor(min(keep_cursor, rows.GetCount() - 1));
 		left.pathLbl.SetLabel(nav.PathText());
 		rebuilding = false;
+		// Rebuilding the list can leave keyboard focus elsewhere; keep arrows working on L.
+		left.list.SetFocus();
 		ShowDetail();
 	}
 
