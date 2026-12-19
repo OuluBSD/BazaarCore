@@ -878,3 +878,19 @@ diff -uNr CtrlLib_a/ScrollBar.cpp CtrlLib_b/ScrollBar.cpp
  	Action();
  	WhenScroll();
  }
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/HeaderCtrl.cpp CtrlLib_b/HeaderCtrl.cpp
+--- a/HeaderCtrl.cpp
++++ b/HeaderCtrl.cpp
+@@ -101,7 +101,12 @@
+ 	int cy = 0;
+ 	for(int i = 0; i < col.GetCount(); i++)
+ 		cy = max(cy, col[i].GetLabelSize().cy);
++#ifdef PLATFORM_TUI
++	// TUI rows are whole cells: the +4 px below would make a one-line header two rows.
++	return max(height, cy);
++#else
+ 	return max(height, cy + 4);
++#endif
+ }
+ 
+ HeaderCtrl::Column& HeaderCtrl::Add()
