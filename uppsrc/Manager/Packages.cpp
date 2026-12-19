@@ -4,7 +4,8 @@ NAMESPACE_UPP
 
 static bool IsSkippedDir(const String& name) {
 	return name == "staged" || name == "patches" || name == "bin" || name == "out"
-	    || name == "build" || name == ".git" || name.StartsWith(".");
+	    || name == "build" || name == ".git" || name == "upptst" || name == "autotest"
+	    || name.StartsWith(".");
 }
 
 // Top-level directories whose packages are not scanned, per project. ai-upp keeps
