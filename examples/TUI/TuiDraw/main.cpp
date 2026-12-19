@@ -65,10 +65,12 @@ struct TuiCanvas : public Ctrl {
 
 		// 6. Styled & Oversized text
 		w.DrawText(200, 116, "Oversized & Styled Fonts:", StdFont().Bold(), SColorText());
-		Font bigFont = Arial(24).Bold();
+		// Cell-size only: sub-cell raster text (TUI_FONT_RASTER) is not implemented,
+		// so non-cell fonts would paint error graphics under strict font mode.
+		Font bigFont = StdFont().Bold().Underline();
 		w.DrawText(200, 134, "Terminal UI", bigFont, SColorHighlight());
 
-		Font monoFont = Monospace(14).Italic();
+		Font monoFont = StdFont().Italic();
 		w.DrawText(200, 172, "Fast Monospace & Sub-cell Blocks", monoFont, SColorText());
 
 		// 7. Grid pattern at bottom
