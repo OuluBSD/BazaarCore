@@ -100,11 +100,37 @@ public:
 	}
 };
 
+// Right pane: the first line is a heading (bold, underlined, highlight colour);
+// the rest is body text. Both are top-left aligned, because Label centres both
+// axes by default (AlignCenter/AlignVCenter).
+class DetailPane : public ParentCtrl {
+public:
+	Label head;
+	Label body;
+
+	DetailPane()
+	{
+		head.SetFont(StdFont().Bold().Underline());
+		head.SetInk(SColorHighlight());
+		head.AlignLeft().AlignTop();
+		body.AlignLeft().AlignTop();
+		Add(head.HSizePos(6, 6).TopPos(4, 24));
+		Add(body.HSizePos(6, 6).VSizePos(32, 6));
+	}
+
+	void SetText(const String& text)
+	{
+		int nl = text.Find('\n');
+		head.SetLabel(nl < 0 ? text : text.Left(nl));
+		body.SetLabel(nl < 0 ? String() : text.Mid(nl + 1));
+	}
+};
+
 class ManagerAppWindow : public TopWindow {
 	MenuBar    menu;
 	StatusBar  status;
 	NavPane    left;
-	Label      detail;
+	DetailPane detail;
 	Splitter   splitter;
 	ManagerStore store;
 	ManagerNav   nav;
@@ -241,7 +267,7 @@ public:
 	void ShowDetail()
 	{
 		NavNode n;
-		detail.SetLabel(Selected(n) ? nav.Detail(n) : String());
+		detail.SetText(Selected(n) ? nav.Detail(n) : String());
 	}
 
 	void ActivateSelected()
