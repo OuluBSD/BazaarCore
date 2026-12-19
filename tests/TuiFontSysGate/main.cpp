@@ -67,6 +67,12 @@ GUI_APP_MAIN
 	      ClassifyTuiFont(Arial(9)) == TUI_FONT_ERROR);
 	Check("ClassifyTuiFont(StdFont().Height(cell.cy+1)) == TUI_FONT_ERROR (right face, wrong height)",
 	      ClassifyTuiFont(StdFont().Height(cell.cy + 1)) == TUI_FONT_ERROR);
+	Check("ClassifyTuiFont(Monospace()) == TUI_FONT_CELL_TEXT (terminal monospace at cell height)",
+	      ClassifyTuiFont(Monospace()) == TUI_FONT_CELL_TEXT);
+	Check("ClassifyTuiFont(Monospace(cell.cy)) == TUI_FONT_CELL_TEXT",
+	      ClassifyTuiFont(Monospace(cell.cy)) == TUI_FONT_CELL_TEXT);
+	Check("ClassifyTuiFont(Monospace(cell.cy+1)) == TUI_FONT_ERROR (monospace, wrong height)",
+	      ClassifyTuiFont(Monospace(cell.cy + 1)) == TUI_FONT_ERROR);
 
 	// GetLayoutSize() is Ctrl::LayoutZoom(x,y) = Csize*xy/Dsize, where Dsize is
 	// a fixed legacy reference (99,13) baked into Ctrl.cpp, unrelated to our

@@ -2755,7 +2755,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiDraw.h CtrlCore_b/TuiDraw.h
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiFontSys.cpp CtrlCore_b/TuiFontSys.cpp
 --- a/TuiFontSys.cpp	1970-01-01 02:00:00.000000000 +0200
 +++ b/TuiFontSys.cpp	2026-09-15 19:03:35.391516000 +0300
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,174 @@
 +#include <CtrlCore/CtrlCore.h>
 +
 +#ifdef PLATFORM_TUI
@@ -2827,7 +2827,10 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiFontSys.cpp CtrlCore_b/TuiF
 +{
 +	Size cell = TuiCellSize();
 +	bool synthetic_face = font.GetFace() == Font::STDFONT;
-+	if(synthetic_face && font.GetHeight() == cell.cy)
++	// A monospace face at cell height is the terminal's own font (Monospace(),
++	// Courier()), so it is drawn as cell text. Sans/serif faces are still errors.
++	bool monospace_face = font.GetFace() == Font::SCREEN_FIXED;
++	if((synthetic_face || monospace_face) && font.GetHeight() == cell.cy)
 +		return TUI_FONT_CELL_TEXT;
 +
 +	if(font.GetHeight() >= cell.cy * 2)
