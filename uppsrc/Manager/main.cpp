@@ -75,6 +75,13 @@ void ShowHelp() {
 	       << "  Manager memory list   <org/repo>\n"
 	       << "  Add creates a record; set replaces the text of an existing record.\n"
 	       << "\n"
+	       << "human-input records (verbatim human messages, linked to projects/phases/tasks):\n"
+	       << "  Manager human add  <text|-> [kind:ref ...]   (- reads text from stdin)\n"
+	       << "  Manager human list\n"
+	       << "  Manager human show <id>\n"
+	       << "  Manager human link <id> kind:ref [kind:ref ...]\n"
+	       << "  kind is project|repo, phase or task; refs are org/repo, org/repo#seq.\n"
+	       << "\n"
 	       << "git:\n"
 	       << "  Manager git {commit,pull,push} [extra git args]\n"
 	       << "  Commands operate on the configured root. commit stages all changes\n"
@@ -202,6 +209,9 @@ CONSOLE_APP_MAIN {
 	}
 	else if(verb == "memory") {
 		rc = CmdMemory(store, argv);
+	}
+	else if(verb == "human") {
+		rc = CmdHuman(store, argv);
 	}
 	else if(verb == "roadmap") {
 		rc = CmdRoadmap(store, argv);

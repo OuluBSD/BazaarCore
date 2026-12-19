@@ -33,6 +33,20 @@ mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
 mgr memory delete OuluBSD/BazaarCore "Build notes"
 ```
 
+## Human-input records
+
+Every human message is kept verbatim as its own record in `<root>/human-input/H0001.json`, not inside a project. A record can link to any number of projects, phases and tasks, and links are checked when they are written. Stored text reads back byte-for-byte; `add -` takes multi-line text from stdin.
+
+```sh
+mgr human add "Make the scroll bar usable." project:OuluBSD/BazaarCore task:OuluBSD/BazaarCore#12
+printf 'Long message\nover lines\n' | mgr human add - phase:OuluBSD/BazaarCore#3
+mgr human link H0001 project:OuluBSD/UppGeometry
+mgr human list
+mgr human show H0001
+```
+
+Record format: `{"id","created","text","links":[{"kind","ref"}]}`, where kind is `project` (`repo` is accepted), `phase` or `task`; refs are `org/repo` and `org/repo#seq`.
+
 ## Issues
 
 Issues are project-scoped, numbered work items in `<root>/<org>/<project>/issues/`. Each has a title, description, free-form status (default `open`) and references. Link project tasks and commit SHAs to keep related work together; links are bookkeeping and do not change task status.

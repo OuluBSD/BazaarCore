@@ -9,6 +9,7 @@ NAMESPACE_UPP
 #include "Config.h"
 #include "Store.h"
 #include "Memory.h"
+#include "Human.h"
 #include "Issues.h"
 #include "Thread.h"
 #include "Roadmap.h"
