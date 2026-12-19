@@ -7,6 +7,15 @@ static bool IsSkippedDir(const String& name) {
 	    || name == "build" || name == ".git" || name.StartsWith(".");
 }
 
+// Top-level directories whose packages are not scanned, per project. ai-upp keeps
+// its tutorial, example and reference copies of packages next to the real ones.
+// Only the top level is excluded, so a same-named directory elsewhere still scans.
+static bool IsSkippedTopDir(const String& slug, const String& rel, const String& name) {
+	if(!rel.IsEmpty() || slug != "OuluBSD/ai-upp")
+		return false;
+	return name == "tutorial" || name == "examples" || name == "reference";
+}
+
 static int SlashDepth(const String& rel) {
 	int n = 0;
 	for(int c : rel)
@@ -310,7 +319,8 @@ static void ScanRepo(ManagerStore& store, const String& slug, const String& repo
 		if(rel.IsEmpty() || SlashDepth(rel) < 8) {
 			FindFile sub(AppendFileName(dir, "*"));
 			while(sub) {
-				if(sub.IsDirectory() && !IsSkippedDir(sub.GetName())) {
+				if(sub.IsDirectory() && !IsSkippedDir(sub.GetName())
+				   && !IsSkippedTopDir(slug, rel, sub.GetName())) {
 					String child = rel.IsEmpty() ? sub.GetName() : rel + "/" + sub.GetName();
 					stack.Add(child);
 				}
