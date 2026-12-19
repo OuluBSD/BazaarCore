@@ -453,8 +453,8 @@ int CmdListOpen(ManagerStore& store, const Vector<String>& args)
 		const Task* task = nullptr;
 		int project_order = 0;
 		int score = 0;
-		int urgency = 5;
-		int strategy = 5;
+		int urgency = ManagerDefaultScale;
+		int strategy = ManagerDefaultScale;
 		String effective_status;
 		Vector<String> blocked_by;
 	};
@@ -473,8 +473,8 @@ int CmdListOpen(ManagerStore& store, const Vector<String>& args)
 			row.task = task;
 			row.project_order = project_order;
 			row.score = ManagerPriorityScore(project, *task);
-			row.urgency = task->urgency >= 1 && task->urgency <= 5 ? task->urgency : 5;
-			row.strategy = project.strategy >= 1 && project.strategy <= 5 ? project.strategy : 5;
+			row.urgency = ManagerEffectiveScale(task->urgency);
+			row.strategy = ManagerEffectiveScale(project.strategy);
 			row.effective_status = stored_status;
 			if(stored_status != "done") {
 				for(const Task* predecessor : tasks)
@@ -534,7 +534,7 @@ int CmdListOpen(ManagerStore& store, const Vector<String>& args)
 	}
 	for(const OpenTaskRow& row : rows) {
 		Cout() << "[" << row.task->seq << "] [" << row.effective_status << "] score=" << row.score
-		       << " urgency=" << row.urgency << " strategy=" << row.strategy << " "
+		       << " urgency " << ManagerScaleText(true, row.urgency) << " strategy " << ManagerScaleText(false, row.strategy) << " "
 	       << row.project->slug << " phase " << row.task->phase_seq << ": " << row.task->title
 	       << " [" << row.task->participation << "]";
 		if(!row.blocked_by.IsEmpty()) {

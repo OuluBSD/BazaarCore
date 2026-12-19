@@ -14,7 +14,7 @@
 // ~/<org>/<repo> for a project slug; empty if the slug has no org part.
 String ManagerRepoDir(const String& project_slug);
 
-// Priority score: urgency + strategy, unset counts as 5. Lower = sooner.
+// Priority score: urgency + strategy, unset counts as 3. Lower = sooner.
 int ManagerPackageScore(const Package& p);
 
 // Reads description and colour from the description line of a .upp file.

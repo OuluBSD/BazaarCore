@@ -63,12 +63,18 @@ void Package::Jsonize(JsonIO& jio) {
 	   ;
 }
 
-static int ManagerScaleOrFive(int v) {
-	return (v >= 1 && v <= 5) ? v : 5;
+int ManagerEffectiveScale(int v) {
+	return (v >= 1 && v <= 5) ? v : ManagerDefaultScale;
+}
+
+String ManagerScaleText(bool urgency, int v) {
+	String s = Format("%d/5 (%s)", ManagerEffectiveScale(v), urgency ? "1=most urgent" : "1=most important");
+	if(!(v >= 1 && v <= 5)) s += " [default]";
+	return s;
 }
 
 int ManagerPriorityScore(const Project& p, const Task& t) {
-	return ManagerScaleOrFive(t.urgency) + ManagerScaleOrFive(p.strategy);
+	return ManagerEffectiveScale(t.urgency) + ManagerEffectiveScale(p.strategy);
 }
 
 bool IsValidTaskParticipation(const String& value) {

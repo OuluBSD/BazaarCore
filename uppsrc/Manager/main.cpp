@@ -31,7 +31,7 @@ void ShowHelp() {
 	       << "                 hides done tasks; shows title/status only by default\n"
 	       << "                 AI_AGENT/AGENT env selects JSON; --verbose adds descriptions\n"
 	       << "  Manager list   open    [-a|--all] [-p|--pretty|-r|--raw] [--verbose]\n"
-	       << "                 sorts by urgency + strategy; open linked predecessors block successors\n"
+	       << "                 sorts by urgency + strategy (1-5, unset counts as 3); open linked predecessors block successors\n"
 	       << "\n"
 	       << "  Manager set    project <slug|title>            <field> <value>\n"
 	       << "  Manager set    phase   <project> <idx|title>   <field> <value>\n"

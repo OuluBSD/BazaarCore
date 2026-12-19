@@ -47,7 +47,7 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 
 ## Task priority (Manager)
 - `list open` orders open tasks across projects by score = urgency + strategy (lower first).
-- Set `urgency` on tasks (1-5) and `strategy` on projects (1-5); 1 is most important, unset counts as 5.
+- Set `urgency` on tasks (1-5) and `strategy` on projects (1-5); 1 is most important, unset counts as 3.
 - The full scales and tie rules are in Manager memory `Task priority` (`mgr memory get OuluBSD/BazaarCore 'Task priority'`).
 - A task with an open predecessor (`link-next-task`) is not next, whatever its score.
 

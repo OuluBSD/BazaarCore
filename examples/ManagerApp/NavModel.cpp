@@ -155,8 +155,8 @@ String ManagerNav::Detail(const NavNode& n) const
 	case NavNode::REPO: {
 		const Project* p = store.FindProject(n.slug);
 		if(!p) return n.slug;
-		return Format("Project: %s\nStatus: %s\nStrategy: %d%s\n%s", p->slug, p->status,
-		              p->strategy ? p->strategy : 5,
+		return Format("Project: %s\nStatus: %s\nStrategy: %s%s\n%s", p->slug, p->status,
+		              ManagerScaleText(false, p->strategy),
 		              p->strategy_note.IsEmpty() ? String() : "  (" + p->strategy_note + ")",
 		              p->description);
 	}
@@ -172,20 +172,20 @@ String ManagerNav::Detail(const NavNode& n) const
 	case NavNode::TASK: {
 		const Task* t = store.FindTask(n.slug, n.seq);
 		if(!t) return String();
-		return Format("Task #%d: %s\nStatus: %s\nHuman participation: %s\nUrgency: %d%s\n\n%s\n\nInstructions:\n%s\n\nResult:\n%s",
+		return Format("Task #%d: %s\nStatus: %s\nHuman participation: %s\nUrgency: %s%s\n\n%s\n\nInstructions:\n%s\n\nResult:\n%s",
 		              t->seq, t->title, t->status, t->participation,
-		              t->urgency ? t->urgency : 5,
+		              ManagerScaleText(true, t->urgency),
 		              t->urgency_note.IsEmpty() ? String() : "  (" + t->urgency_note + ")",
 		              t->description, t->instructions, t->result);
 	}
 	case NavNode::PACKAGE: {
 		const Package* p = store.FindPackage(n.slug, n.title);
 		if(!p) return String();
-		return Format("Package: %s\nPath: %s\nColour: %s\nStatus: %s\nUrgency: %d%s\nStrategy: %d%s\n\n%s",
+		return Format("Package: %s\nPath: %s\nColour: %s\nStatus: %s\nUrgency: %s%s\nStrategy: %s%s\n\n%s",
 		              p->title, p->path, p->color.IsEmpty() ? String("(none)") : p->color, p->status,
-		              p->urgency ? p->urgency : 5,
+		              ManagerScaleText(true, p->urgency),
 		              p->urgency_note.IsEmpty() ? String() : "  (" + p->urgency_note + ")",
-		              p->strategy ? p->strategy : 5,
+		              ManagerScaleText(false, p->strategy),
 		              p->strategy_note.IsEmpty() ? String() : "  (" + p->strategy_note + ")",
 		              p->description);
 	}

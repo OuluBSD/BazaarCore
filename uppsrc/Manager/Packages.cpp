@@ -46,8 +46,8 @@ String ManagerRepoDir(const String& project_slug) {
 }
 
 int ManagerPackageScore(const Package& p) {
-	int u = (p.urgency >= 1 && p.urgency <= 5) ? p.urgency : 5;
-	int s = (p.strategy >= 1 && p.strategy <= 5) ? p.strategy : 5;
+	int u = ManagerEffectiveScale(p.urgency);
+	int s = ManagerEffectiveScale(p.strategy);
 	return u + s;
 }
 
@@ -166,8 +166,8 @@ int CmdListPackages(ManagerStore& store, const Vector<String>& args) {
 	for(int i = 0; i < v.GetCount(); i++) {
 		const Package& p = *v[i];
 		Cout() << PadTo(Scalar(i + 1), 4) << PadTo(p.title, 28)
-		       << " s" << ManagerPackageScore(p) << "  u" << (p.urgency ? p.urgency : 5)
-		       << " / s" << (p.strategy ? p.strategy : 5) << "  " << p.description << "\n";
+		       << " s" << ManagerPackageScore(p) << "  urgency " << ManagerScaleText(true, p.urgency)
+		       << "  strategy " << ManagerScaleText(false, p.strategy) << "  " << p.description << "\n";
 	}
 	return 0;
 }
@@ -193,9 +193,9 @@ int CmdPrintPackage(ManagerStore& store, const Vector<String>& args) {
 	       << "  description:  " << p->description << "\n"
 	       << "  color:        " << (p->color.IsEmpty() ? "(none)" : p->color) << "\n"
 	       << "  status:       " << p->status << "\n"
-	       << "  urgency:      " << (p->urgency ? AsString(p->urgency) : String("(unset, 5)"))
+	       << "  urgency:      " << ManagerScaleText(true, p->urgency)
 	       << (p->urgency_note.IsEmpty() ? String() : "  -- " + p->urgency_note) << "\n"
-	       << "  strategy:     " << (p->strategy ? AsString(p->strategy) : String("(unset, 5)"))
+	       << "  strategy:     " << ManagerScaleText(false, p->strategy)
 	       << (p->strategy_note.IsEmpty() ? String() : "  -- " + p->strategy_note) << "\n"
 	       << "  score:        " << ManagerPackageScore(*p) << "\n";
 	return 0;
