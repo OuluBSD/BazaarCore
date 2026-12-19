@@ -94,7 +94,8 @@ public:
 	{
 		pathLbl.SetFont(StdFont().Bold());
 		list.AddColumn("Name", 36);
-		list.AddColumn("Info", 20);
+		list.AddColumn("Info", 22);   // human-input view: creation time
+		list.AddColumn("Links", 6);   // human-input view only
 		Add(pathLbl.HSizePos(2, 2).TopPos(0, 24));
 		Add(list.HSizePos(0, 0).VSizePos(26, 0));
 	}
@@ -137,6 +138,8 @@ class ManagerAppWindow : public TopWindow {
 	Vector<NavNode> rows;   // rows[0] is ".." when not at the root
 	bool rebuilding = false;
 	String root_status;
+	bool human_mode = false;      // F3: read-only list of human-input records
+	Vector<String> human_ids;     // ids shown in human mode, in list order
 
 public:
 	ManagerAppWindow() : nav(store)
@@ -155,6 +158,9 @@ public:
 			bar.Sub("File", [=](Bar& b) {
 				b.Add("Reload\tCtrl+R", [=] { Reload(); }).Key(K_CTRL_R);
 				b.Add("Exit\tCtrl+Q", [=] { Break(); }).Key(K_CTRL_Q);
+			});
+			bar.Sub("View", [=](Bar& b) {
+				b.Add("Human input (read-only)\tF3", [=] { ToggleHuman(); }).Key(K_F3);
 			});
 			bar.Sub("Task", [=](Bar& b) {
 				NavNode target;
@@ -235,6 +241,15 @@ public:
 		rebuilding = true;
 		rows.Clear();
 		left.list.Clear();
+		if(human_mode) {
+			FillHumanList();
+			if(!human_ids.IsEmpty())
+				left.list.SetCursor(min(keep_cursor, human_ids.GetCount() - 1));
+			rebuilding = false;
+			left.list.SetFocus();
+			ShowDetail();
+			return;
+		}
 		if(!nav.AtRoot()) {
 			NavNode up;
 			up.kind = NavNode::UP;
@@ -255,8 +270,57 @@ public:
 		ShowDetail();
 	}
 
+	// F3 switches L/R between the project tree and the read-only human-input list.
+	void ToggleHuman()
+	{
+		human_mode = !human_mode;
+		human_ids.Clear();
+		if(human_mode) {
+			human_ids = ManagerHumanIds(store);
+			status.Set("Human input (read-only): F3 returns to projects");
+		}
+		else
+			status.Set(String());
+		Refresh(0);
+	}
+
+	// One row per record: id and first line, creation time, number of links.
+	void FillHumanList()
+	{
+		left.pathLbl.SetLabel(Format("Human input: %d records (read-only)", human_ids.GetCount()));
+		for(const String& id : human_ids) {
+			ManagerHumanRecord r;
+			if(!ManagerHumanLoad(store, id, r)) {
+				left.list.Add(id + "  (unreadable)", String(), String());
+				continue;
+			}
+			int nl = r.text.Find('\n');
+			String first = nl < 0 ? r.text : r.text.Left(nl);
+			first.Replace("\t", "    ");
+			left.list.Add(id + "  " + first, r.created, AsString(r.links.GetCount()));
+		}
+	}
+
+	// The record is shown verbatim in R. The heading is the id and creation time,
+	// so the first line of R's body is the record's own text, unchanged.
+	String HumanDetailText(const String& id)
+	{
+		ManagerHumanRecord r;
+		if(!ManagerHumanLoad(store, id, r))
+			return id + "\nThis record could not be read.";
+		String t = r.id + "  " + r.created + "\n" + r.text;
+		t << "\n\nLinks:";
+		if(r.links.IsEmpty())
+			t << " none";
+		for(const ManagerHumanLink& l : r.links)
+			t << "\n  " << l.kind << ": " << l.ref;
+		return t;
+	}
+
 	bool Selected(NavNode& n)
 	{
+		if(human_mode)
+			return false;   // quick actions never apply to human-input records
 		int c = left.list.GetCursor();
 		if(c < 0 || c >= rows.GetCount() || rows[c].kind == NavNode::UP)
 			return false;
@@ -266,12 +330,21 @@ public:
 
 	void ShowDetail()
 	{
+		if(human_mode) {
+			int c = left.list.GetCursor();
+			detail.SetText(c >= 0 && c < human_ids.GetCount() ? HumanDetailText(human_ids[c]) : String());
+			return;
+		}
 		NavNode n;
 		detail.SetText(Selected(n) ? nav.Detail(n) : String());
 	}
 
 	void ActivateSelected()
 	{
+		if(human_mode) {
+			ShowDetail();   // records have no children; Enter just refreshes R
+			return;
+		}
 		int c = left.list.GetCursor();
 		if(c < 0 || c >= rows.GetCount())
 			return;
@@ -290,6 +363,8 @@ public:
 	void Reload()
 	{
 		bool loaded = LoadStore();
+		if(human_mode)
+			human_ids = ManagerHumanIds(store);
 		Refresh(left.list.GetCursor());
 		if(loaded)
 			status.Set("Reloaded");
@@ -363,6 +438,8 @@ public:
 			return true;
 		}
 		if(key == K_BACKSPACE) {
+			if(human_mode)
+				return true;
 			nav.Up();
 			Refresh(0);
 			return true;
