@@ -54,4 +54,30 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
 ## Human participation (Manager)
 - Tasks persist exactly one participation value: `agent-doable`, `human-operator-required`, or `human-only`.
 - Legacy task JSON without the field defaults to `agent-doable` for compatibility; this is not an inferred classification. New task planning should set the value intentionally when known.
+
+## 🪟 Windows (MSVC) build notes — verified 2026-12-20 on the HX90 machine
+
+- **Toolchain**: Visual Studio 18 MSVC (method key `MSVS22x64`); build from a
+  `vcvars64`-initialized prompt. `vswhere.exe` probe:
+  `C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe`.
+- **Build driver**: `Z:\home\sblo\OuluBSD\UppBuilder\uppbuilder.exe` (native exe,
+  built 18.12). Proven fallback: `C:\Users\sblo\upp\umk.exe`.
+- **Proof output**: `bin\MSVS22x64-Blitz-Debug-Debug_Full-Msc-Shared-Win32\Manager.exe`
+  (exe + .pdb + .ilk); output dirs follow the same `bin\<CONFIG_KEY>\` layout as POSIX.
+- **Runtime DLLs**: add `C:\Users\sblo\vcpkg\installed\x64-windows\bin` to PATH to run
+  any built executable (Manager, DeepCfrTrainer, ...).
+- **PDB discipline**: `.pdb` stays in the method output dir — copy it next to a copied
+  `.exe`, else debugger/probe stacks resolve to addresses only.
+- **Debug vs release**: debug is ~12x slower on real workloads (DeepCfrTrainer A/B,
+  identical trajectories to the same seed). Release for results; debug only for
+  crash checks; reproduce a release crash, then rerun under debug + debugger.
+- **Sources on SMB share (`Z:`)**: `git config --global --add safe.directory
+  Z:/home/sblo/OuluBSD/BazaarCore` and `git config --global core.longpaths true`
+  (dubious-ownership and >260-char filename failures otherwise).
+- **Python is 3.15** (`C:\Python315`); no LLVM/MinGW installed — dbg's lldb/gdb
+  backends are unavailable here; the `vs` backend (dbghelp-only) is the Windows
+  path. `uppsrc/dbg` has never been MSVC-built yet — pending plan: build + validate
+  the `vs` backend, then wire crash-stack wrapping into training supervisors.
+- **Power**: Windows Update auto-reboot and all sleep paths disabled — safe for
+  unattended builds; manual reboots still kill them.
 - The field is validated by Manager commands and is editable/displayed in ManagerREPL and ManagerApp (GUI and GUI TUI).
