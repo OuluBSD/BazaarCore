@@ -80,4 +80,9 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
   the `vs` backend, then wire crash-stack wrapping into training supervisors.
 - **Power**: Windows Update auto-reboot and all sleep paths disabled — safe for
   unattended builds; manual reboots still kill them.
-- The field is validated by Manager commands and is editable/displayed in ManagerREPL and ManagerApp (GUI and GUI TUI).
+- **VS toolset updates break .bm pins**: Visual Studio self-updates remove old
+  MSVC toolset dirs; a `.bm` with absolute `PATH`/`INCLUDE`/`LIB` (e.g.
+  `MSVS26x64.bm` pinning `14.51.36231`) then fails instantly and silently
+  (cl.exe "not found", empty build errors). After any VS update, bump the
+  toolset version in the `.bm` files (verified fix: 14.51.36231 → 14.52.37025
+  on 20.12.2026) or switch the `.bm` to vcvars-discovered paths.
