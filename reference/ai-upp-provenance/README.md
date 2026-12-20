@@ -18,3 +18,13 @@ source can be re-read later. Records describe what was taken and where it lands.
   reduction is open work.
 - Checked against this record: the spec's "1-2 line hook" rule does not yet
   hold for patches/Core.patch.
+
+### PR-0001 comparison (checked against ai-upp patches/Core.patch)
+
+- ai-upp patches/Core.patch (commit 85846c6a5a, 2026-11-01): 2 files, 2 hunks.
+  Core.h adds the Core/Ext/Ext.h hook. Core.upp adds `uses Core/Ext;`.
+- BazaarCore patches/Core.patch: 9 files, 21 hunks. The Core.h and Core.upp
+  hunks match ai-upp's. The other 7 files (config.h, Heap.h, ValueUtil.h,
+  String.h, Color.h, Color.cpp, Debug.cpp) are the Task 29 reduction targets:
+  each needs to move into Core/Ext, or be dropped if unneeded.
+- Not done: no code copied from ai-upp; no patch change made.
