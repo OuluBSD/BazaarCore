@@ -76,8 +76,17 @@ All assemblies can be materialized via `uppbuilder materialize all`. `staged/` i
   (dubious-ownership and >260-char filename failures otherwise).
 - **Python is 3.15** (`C:\Python315`); no LLVM/MinGW installed — dbg's lldb/gdb
   backends are unavailable here; the `vs` backend (dbghelp-only) is the Windows
-  path. `uppsrc/dbg` has never been MSVC-built yet — pending plan: build + validate
-  the `vs` backend, then wire crash-stack wrapping into training supervisors.
+  path. `uppsrc/dbg` IS MSVC-built and validated (20.12.2026): rebuild with
+
+      $env:HOME = "Z:\home\sblo"
+      & "Z:\home\sblo\OuluBSD\UppBuilder\uppbuilder.exe" --bazaarcore "Z:\home\sblo\OuluBSD\BazaarCore" --umk "C:\Users\sblo\upp\umk.exe" -m MSVS26x64 dbg
+
+      (debug config → exe + ~20 MB pdb beside it; entrypoint copies land at
+      `C:\Users\sblo\bin\dbg.exe` and/or `bin\dbg.exe` depending on HOME/cwd —
+      keep the pdb next to whichever exe you run). Validate with
+      `dbg.exe --backend vs check`. Crash-stack wrapping is wired into
+      DeepCFR's `train_supervisor.py --dbg-wrap` (crash → rc=1 + symbolized
+      stack in trainer.log; stop path uses `taskkill /T`).
 - **Power**: Windows Update auto-reboot and all sleep paths disabled — safe for
   unattended builds; manual reboots still kill them.
 - **VS toolset updates break .bm pins**: Visual Studio self-updates remove old
