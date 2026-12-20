@@ -14,7 +14,7 @@ struct DbgLaunchRequest : Moveable<DbgLaunchRequest> {
 	Vector<String>       arguments;
 	String               working_directory;
 	VectorMap<String, String> environment;
-	bool                 quiet = true;
+	bool                 quiet = false;
 };
 
 struct DbgRunResult : Moveable<DbgRunResult> {

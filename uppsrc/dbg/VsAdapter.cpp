@@ -346,7 +346,7 @@ DbgRunResult VsBackendSession::Run(const DbgLaunchRequest& request)
 
 			result.crashed = true;
 			result.transcript << "crash: exception=0x"
-			                  << FormatIntHex((int64)event.u.Exception.ExceptionRecord.ExceptionCode)
+			                  << Format64Hex((DWORD64)event.u.Exception.ExceptionRecord.ExceptionCode)
 			                  << " firstChance=" << event.u.Exception.dwFirstChance << "\n";
 			HANDLE thread = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, event.dwThreadId);
 			if(thread) {
