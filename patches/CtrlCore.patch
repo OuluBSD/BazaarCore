@@ -8526,3 +8526,54 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiWnd.cpp CtrlCore_b/TuiWnd.c
 +END_UPP_NAMESPACE
 +
 +#endif
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore.h
+--- a/CtrlCore.h	2026-12-21 10:00:00.000000000 +0200
++++ b/CtrlCore.h	2026-12-21 10:00:00.000000000 +0200
+@@ -448,6 +448,7 @@
+ 	Pointf tilt = Null;
+ };
+ 
++struct Visitor;
+ class Ctrl : public Pte<Ctrl> {
+ public:
+ 	enum PlacementConstants {
+@@ -987,6 +988,7 @@
+ 	virtual bool   IsModified() const;
+ 
+ 	virtual void   Paint(Draw& w);
++	virtual bool   Access(Visitor& v);
+ 	virtual int    OverPaint() const;
+ 
+ 	virtual void   CancelMode();
+@@ -1085,6 +1087,7 @@
+ 	virtual void   Skin() {}
+ 
+ 	Event<>          WhenAction;
++	Event<Visitor&>  WhenAccess;
+ 
+ 	void             AddChild(Ctrl *child);
+ 	void             AddChild(Ctrl *child, Ctrl *insafter);
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/Ctrl.cpp CtrlCore_b/Ctrl.cpp
+--- a/Ctrl.cpp	2026-12-21 10:00:00.000000000 +0200
++++ b/Ctrl.cpp	2026-12-21 10:00:00.000000000 +0200
+@@ -44,6 +44,18 @@
+ Value  Ctrl::GetData() const       { return Value(); }
+ 
+ void Ctrl::Paint(Draw& w)                           {}
++
++bool Ctrl::Access(Visitor& v) {
++	if(WhenAccess) {
++		WhenAccess(v);
++		return true;
++	}
++	String id = GetLayoutId();
++	if(id.GetCount())
++		v.AccessLabel(id);
++	return false;
++}
++
+ int  Ctrl::OverPaint() const                        { return 0; }
+ 
+ void Ctrl::Activate()                               {}
+
