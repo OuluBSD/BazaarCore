@@ -28,3 +28,19 @@ source can be re-read later. Records describe what was taken and where it lands.
   String.h, Color.h, Color.cpp, Debug.cpp) are the Task 29 reduction targets:
   each needs to move into Core/Ext, or be dropped if unneeded.
 - Not done: no code copied from ai-upp; no patch change made.
+
+## PR-0002: Ctrl::Access(Visitor&), WhenAccess, ArrayCtrl::Access
+
+- Source repo: ~/OuluBSD/ai-upp
+- Source commit: 6803b80 (ai-upp HEAD when read: 2c6ff78ff7)
+- Source files and lines at 6803b80:
+  - uppsrc/CtrlCore/CtrlCore.h:1088 virtual bool Access(Visitor& v);
+  - uppsrc/CtrlCore/CtrlCore.h:1189 Event<Visitor&> WhenAccess;
+  - uppsrc/CtrlCore/Ctrl.cpp:60 bool Ctrl::Access(Visitor& v) body
+  - uppsrc/CtrlLib/ArrayCtrl.cpp:3199 bool ArrayCtrl::Access(Visitor& v) body
+- Idea and code taken: only the Access hunks. Imported as surgical patch hunks:
+  - patches/CtrlCore.patch, commit aee2a5a (CtrlCore.h forward decl, Access, WhenAccess; Ctrl.cpp body)
+  - patches/CtrlLib.patch, commit d1c416c (ArrayCtrl.h forward decl and Access; ArrayCtrl.cpp body)
+- Not imported: unrelated ai-upp drift in the same files (VFS include, NOGTK alias, ArrayCtrl grid and sort, and other CtrlLib Access overrides).
+- Maps to: BazaarCore task 12 (structural half, 12b, still to do). Task 064 (rendering-only) does not depend on it.
+- Verification: CtrlCore patch dry-runs clean on pristine d9b637c. CtrlLib new sections apply clean; existing CtrlLibInit.cpp and CtrlLib.upp hunk failures are pre-existing. staged/ regenerated; ManagerApp-tui test run 4 passes; TuiSnapshotGate 21 passed, 3 failed (unchanged).
