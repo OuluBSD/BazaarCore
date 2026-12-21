@@ -894,3 +894,49 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/HeaderCtrl.cpp CtrlLib_b/Header
  }
  
  HeaderCtrl::Column& HeaderCtrl::Add()
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/ArrayCtrl.h CtrlLib_b/ArrayCtrl.h
+--- a/ArrayCtrl.h	2026-12-21 10:00:00.000000000 +0200
++++ b/ArrayCtrl.h	2026-12-21 10:00:00.000000000 +0200
+@@ -12,12 +12,14 @@
+ 
+ Color SColorEvenRow();
+ 
++struct Visitor;
+ class ArrayCtrl : public Ctrl {
+ public:
+ 	virtual void  CancelMode();
+ 	virtual bool  Accept();
+ 	virtual void  Reject();
+ 	virtual void  Paint(Draw& w);
++	virtual bool  Access(Visitor& v);
+ 	virtual void  Layout();
+ 	virtual bool  Key(dword key, int);
+ 	virtual void  LeftDown(Point p, dword);
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/ArrayCtrl.cpp CtrlLib_b/ArrayCtrl.cpp
+--- a/ArrayCtrl.cpp	2026-12-21 10:00:00.000000000 +0200
++++ b/ArrayCtrl.cpp	2026-12-21 10:00:00.000000000 +0200
+@@ -3163,6 +3163,22 @@
+ 	return AsText(sCsvFormat, sel, h, "\r\n", hdr ? h : NULL, "\r\n");
+ }
+ 
++bool ArrayCtrl::Access(Visitor& v) {
++	v.AccessLabel(row_name);
++	v.AccessValue(GetCount());
++	v.AccessMenu("Rows", [this](Visitor& b){
++		for(int i = 0; i < GetCount(); i++) {
++			String val;
++			for(int j = 0; j < GetColumnCount(); j++) {
++				if(j > 0) val << " | ";
++				val << StdConvert().Format(Get(i, j));
++			}
++			b.AccessAction(Format("Row %d", i), [this, i]{ SetCursor(i); }).AccessValue(val);
++		}
++	});
++	return true;
++}
++
+ ArrayCtrl::ArrayCtrl() {
+ 	cursor = -1;
+ 	Reset();
+
