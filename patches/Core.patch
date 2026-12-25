@@ -302,3 +302,31 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  #else
  
  namespace Upp {
+--- a/Util.cpp	2026-10-31 17:16:38.853507600 +0200
++++ b/Util.cpp	2026-12-25 17:35:00.000000000 +0200
+@@ -24,10 +24,24 @@
+ 	sPanicMessageBox = mb;
+ }
+ 
++// OuluBSD automation hook (2026-12-25): headless runs, CI jobs and debugger
++// harnesses must never stall waiting for a human to click OK through the modal
++// panic box. If the process command line carries -noaskdialogs (any position),
++// PanicMessageBox skips the installed GUI hook and uses the stderr fallback
++// for BOTH Panic() and AssertFailed(), which both route through here.
++// CommandLine() is empty before AppInit__, so early panics still dialog.
++static bool sOuluNoAskDialogs() {
++	const Vector<String>& cl = CommandLine();
++	for(int i = 0; i < cl.GetCount(); i++)
++		if(cl[i] == "-noaskdialogs")
++			return true;
++	return false;
++}
++
+ void PanicMessageBox(const char *title, const char *text)
+ {
+ 	PanicMode = true;
+-	if(sPanicMessageBox)
++	if(sPanicMessageBox && !sOuluNoAskDialogs())
+ 		(*sPanicMessageBox)(title, text);
+ 	else {
+ 		IGNORE_RESULT(
