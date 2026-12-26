@@ -510,6 +510,97 @@ void TestMultiRoot(String root) {
 	SetEnv("MANAGER_CONFIG_PATH", "");
 }
 
+// The git verbs sweep the default root plus every bound root: one commit per
+// repository, tagged messages when several repos are dirty, non-git bound
+// roots skipped instead of aborting the sweep.
+void TestMultiRootGit(const String& root) {
+	String git_version;
+	if(Sys("git --version", git_version) != 0) {
+		Cout() << "(git unavailable: multi-root git checks skipped)\n";
+		return;
+	}
+	String dir_a = AppendFileName(root, "git-default");
+	String dir_b = AppendFileName(root, "git-bound");
+	String dir_c = AppendFileName(root, "git-not-a-repo");
+	RealizeDirectory(dir_a);
+	RealizeDirectory(dir_b);
+	RealizeDirectory(dir_c);
+	// Sys executes without a shell in this tree, so every git invocation is a
+	// separate single command (no && chains, no pipes).
+	auto git_at = [](const String& dir, const String& sub) {
+		String out;
+		return Sys(String("git -C \"") + dir + "\" " + sub, out);
+	};
+	String ver;
+	EXPECT(Sys(String("git init -q \"") + dir_a + "\"", ver) == 0);
+	EXPECT(Sys(String("git init -q \"") + dir_b + "\"", ver) == 0);
+	EXPECT(git_at(dir_a, "config user.email t@t") == 0);
+	EXPECT(git_at(dir_a, "config user.name t") == 0);
+	EXPECT(git_at(dir_b, "config user.email t@t") == 0);
+	EXPECT(git_at(dir_b, "config user.name t") == 0);
+
+	// Hermetic config binding FakeOrg to the second repo and GitGhost to a
+	// directory that is not a git repository at all.
+	String cfg_dir = AppendFileName(root, "git-cfg");
+	RealizeDirectory(cfg_dir);
+	String cfg_path = AppendFileName(cfg_dir, "config.json");
+	SaveFile(cfg_path, Format("{\"root\":\"%s\"}", dir_a));
+	SetEnv("MANAGER_CONFIG_PATH", cfg_path);
+	String error;
+	EXPECT(ManagerBindOrgRoot("FakeOrg", dir_b, error));
+	EXPECT(ManagerBindOrgRoot("GitGhost", dir_c, error));
+
+	ManagerStore store;
+	store.SetRootDir(dir_a);
+	store.ApplyConfigBindings();
+
+	// Round 1: both real repos dirty -> one tagged commit each.
+	SaveFile(AppendFileName(dir_a, "a-note.json"), "{}");
+	SaveFile(AppendFileName(dir_b, "b-note.json"), "{}");
+	Vector<String> no_args;
+	EXPECT(CmdGitCommit(store, no_args) == 0);
+	String status_a, status_b, log_a, log_b;
+	Sys(String("git -C \"") + dir_a + "\" status --porcelain -uall", status_a);
+	Sys(String("git -C \"") + dir_b + "\" status --porcelain -uall", status_b);
+	EXPECT(status_a.IsEmpty());
+	EXPECT(status_b.IsEmpty());
+	Sys(String("git -C \"") + dir_a + "\" log -1 --format=%s", log_a);
+	Sys(String("git -C \"") + dir_b + "\" log -1 --format=%s", log_b);
+	EXPECT(log_a.Find("(default)") >= 0);   // tagged because two repos committed
+	EXPECT(log_b.Find("[FakeOrg]") >= 0);
+
+	// Round 2: only the bound repo dirty -> its commit carries no tag (the
+	// historical single-root message format), default repo untouched.
+	SaveFile(AppendFileName(dir_b, "b-note2.json"), "{}");
+	EXPECT(CmdGitCommit(store, no_args) == 0);
+	String log_b2;
+	Sys(String("git -C \"") + dir_b + "\" log -1 --format=%s", log_b2);
+	EXPECT(log_b2.Find("[") < 0);
+	EXPECT(log_b2.Find("Manager: ") == 0);
+
+	// A clean sweep is a no-op success.
+	EXPECT(CmdGitCommit(store, no_args) == 0);
+
+	// Push dry-run walks every repo; the non-git bound root is skipped, not fatal.
+	// Each real repo needs an origin or push legitimately fails.
+	String origin_a = AppendFileName(root, "origin-a.git");
+	String origin_b = AppendFileName(root, "origin-b.git");
+	EXPECT(Sys(String("git init -q --bare \"") + origin_a + "\"", ver) == 0);
+	EXPECT(Sys(String("git init -q --bare \"") + origin_b + "\"", ver) == 0);
+	EXPECT(git_at(dir_a, "remote add origin \"" + origin_a + "\"") == 0);
+	EXPECT(git_at(dir_b, "remote add origin \"" + origin_b + "\"") == 0);
+	// Real pushes to the local bares establish upstreams (file protocol, offline).
+	EXPECT(git_at(dir_a, "push -q -u origin HEAD") == 0);
+	EXPECT(git_at(dir_b, "push -q -u origin HEAD") == 0);
+	Vector<String> dry;
+	dry.Add("--dry-run");
+	EXPECT(CmdGitPush(store, dry) == 0);
+
+	ManagerUnbindOrgRoot("FakeOrg", error);
+	ManagerUnbindOrgRoot("GitGhost", error);
+	SetEnv("MANAGER_CONFIG_PATH", "");
+}
+
 }
 
 int main(int argv, char* argc[]) {
@@ -535,6 +626,7 @@ int main(int argv, char* argc[]) {
 	TestBootstrap(root);
 	TestConfigOverride(root);
 	TestMultiRoot(root);
+	TestMultiRootGit(root);
 	Cout() << checks << " checks, " << failures << " failures\n";
 	return failures == 0 ? 0 : 1;
 }

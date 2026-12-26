@@ -21,6 +21,7 @@ public:
 	// Org -> root bindings. Wire ApplyConfigBindings() once after SetRootDir.
 	void SetOrgRoot(const String& org, const String& dir);
 	void ApplyConfigBindings();
+	const Vector<ManagerOrgRoot>& OrgRootBindings() const { return org_roots; }
 
 	// Resolves to <resolved-org-root>/<slug>; public so callers (e.g. memory
 	// scoping) route through the same org -> root mapping as storage.
