@@ -357,6 +357,37 @@ void TestBootstrap(const String& root) {
 	EXPECT(EnsurePlansRoot(fresh, error)); // idempotent
 }
 
+void TestConfigOverride(const String& root) {
+	String cfg_dir = AppendFileName(root, "cfg-override");
+	RealizeDirectory(cfg_dir);
+	String sandbox_root = AppendFileName(cfg_dir, "plans-root");
+	String cfg_path = AppendFileName(cfg_dir, "config.json");
+	SaveFile(cfg_path, Format("{\"root\":\"%s\",\"scan_roots\":[{\"dir\":\"%s\",\"org\":\"Sandbox\"}]}",
+	                          sandbox_root, cfg_dir));
+	SetEnv("MANAGER_CONFIG_PATH", cfg_path);
+	EXPECT(ManagerConfigPath() == cfg_path);
+	String r;
+	bool has = false;
+	EXPECT(ManagerLoadRoot(r, has));
+	EXPECT(has && r == NormalizePath(sandbox_root));
+	Vector<ManagerScanRoot> roots;
+	EXPECT(ManagerLoadScanRoots(roots));
+	EXPECT(roots.GetCount() == 1 && roots[0].org == "Sandbox" &&
+	       roots[0].dir == NormalizePath(cfg_dir));
+	// The override is authoritative: an existing-but-empty override file must not
+	// fall back to the home configuration.
+	SaveFile(cfg_path, "{}");
+	r.Clear();
+	has = true;
+	EXPECT(ManagerLoadRoot(r, has));
+	EXPECT(!has);
+	// Clearing the env restores the normal lookup path.
+	SetEnv("MANAGER_CONFIG_PATH", "");
+	r.Clear();
+	has = true;
+	EXPECT(ManagerLoadRoot(r, has));
+}
+
 }
 
 int main(int argv, char* argc[]) {
@@ -380,6 +411,7 @@ int main(int argv, char* argc[]) {
 	TestImport(root);
 	TestCli(root);
 	TestBootstrap(root);
+	TestConfigOverride(root);
 	Cout() << checks << " checks, " << failures << " failures\n";
 	return failures == 0 ? 0 : 1;
 }

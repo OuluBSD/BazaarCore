@@ -8,11 +8,23 @@ struct ManagerConfig {
     void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots); }
 };
 
+static String ExpandRoot(String path) {
+    if(path == "~") return GetHomeDirectory();
+    if(path.StartsWith("~/")) return AppendFileName(GetHomeDirectory(), path.Mid(2));
+    return NormalizePath(path);
+}
+
 // Machine-local only: scan roots are never kept in the repository.
 // One shared path for every Manager binary (CLI, REPL, ManagerApp GUI and TUI).
 // ConfigFile("") is keyed by the executable name, so it cannot be used for the
 // shared path. Older builds' shared and executable-keyed files remain read-only fallbacks.
+// MANAGER_CONFIG_PATH redirects the whole config (read + write) for hermetic
+// sandboxes; when it is set, legacy fallbacks are skipped so the override is
+// authoritative.
 String ManagerConfigPath() {
+    String override = TrimBoth(GetEnv("MANAGER_CONFIG_PATH"));
+    if(!override.IsEmpty())
+        return ExpandRoot(override);
     return AppendFileName(AppendFileName(GetHomeDirectory(), ".config"), "manager/config.json");
 }
 
@@ -24,15 +36,15 @@ static String LegacyExecutableConfigPath() {
     return AppendFileName(ConfigFile(""), "config.json");
 }
 
-static String ExpandRoot(String path) {
-    if(path == "~") return GetHomeDirectory();
-    if(path.StartsWith("~/")) return AppendFileName(GetHomeDirectory(), path.Mid(2));
-    return NormalizePath(path);
+static bool HasConfigOverride() {
+    return !TrimBoth(GetEnv("MANAGER_CONFIG_PATH")).IsEmpty();
 }
 
 static bool ReadConfig(ManagerConfig& cfg) {
     String path = ManagerConfigPath();
     if(!FileExists(path)) {
+        if(HasConfigOverride())
+            return true;   // the override is authoritative; never fall back to home configs
         String legacy = PreviousSharedConfigPath();
         if(!FileExists(legacy))
             legacy = LegacyExecutableConfigPath();
