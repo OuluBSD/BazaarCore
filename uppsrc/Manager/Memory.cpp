@@ -201,7 +201,8 @@ bool MemoryGet(const String& dir, const String& name, MemoryRecord& out) {
 }
 
 MemoryWriteResult MemorySet(const String& dir, const String& name, const String& text,
-                            const String& author, const Vector<String>& answers, int now) {
+                            const String& author, const Vector<String>& answers, int now,
+                            const Vector<String>* topics) {
 	MemoryWriteResult r;
 	if(name.IsEmpty()) {
 		r.error = "empty record name";
@@ -236,6 +237,18 @@ MemoryWriteResult MemorySet(const String& dir, const String& name, const String&
 	rec.text = text;
 	rec.modified = now;
 	rec.author = author;
+	if(topics) {
+		// Replace semantics: trimmed entries only, empties dropped.
+		Vector<String> clean;
+		for(int i = 0; i < topics->GetCount(); i++) {
+			String t = TrimBoth((*topics)[i]);
+			if(!t.IsEmpty())
+				clean.Add(t);
+		}
+		rec.topics.Clear();
+		for(int i = 0; i < clean.GetCount(); i++)
+			rec.topics.Add(clean[i]);
+	}
 	if(!MemorySaveRecord(rec, path)) {
 		r.error = Format("cannot write %s", path);
 		return r;
@@ -620,6 +633,51 @@ int CmdMemoryImport(ManagerStore& store, const Vector<String>& args) {
 	return 0;
 }
 
+// Replace a record's topic list; the text stays as it is, so only the metadata
+// changes -- the write still goes through the guard like every other mutation.
+int CmdMemoryTopics(ManagerStore& store, const Vector<String>& args) {
+	if(args.GetCount() < 3 || args[2].IsEmpty()) {
+		Cerr() << "Manager: memory topics needs <target> <name>\n";
+		return 1;
+	}
+	String dir, what;
+	if(!ResolveTarget(store, args, 1, dir, what)) {
+		Cerr() << "Manager: " << what << "\n";
+		return 1;
+	}
+	String name = args[2];
+	String path = AppendFileName(dir, MemoryFileName(name));
+	MemoryRecord rec;
+	if(!FileExists(path) || !MemoryLoadRecord(rec, path) || rec.name != name) {
+		Cerr() << "Manager: memory not found: " << name << "\n";
+		return 1;
+	}
+	Vector<String> topics;
+	if(args.GetCount() > 3) {
+		int start = 0;
+		for(int i = 0; i <= args[3].GetCount(); i++) {
+			if(i < args[3].GetCount() && args[3][i] != ',')
+				continue;
+			String t = TrimBoth(args[3].Mid(start, i - start));
+			if(!t.IsEmpty())
+				topics.Add(t);
+			start = i + 1;
+		}
+	}
+	Vector<String> answers;
+	if(!rec.policy.questions.IsEmpty() && !PromptAnswers(rec, answers)) {
+		Cerr() << "Manager: questionnaire needs one answer line per question on stdin\n";
+		return 1;
+	}
+	MemoryWriteResult r = MemorySet(dir, name, rec.text, "mgr", answers, MemoryNowEpoch(), &topics);
+	if(!r.ok) {
+		Cerr() << "Manager: " << r.error << "\n";
+		return 1;
+	}
+	Cout() << Format("%d topic(s) set on '%s'\n", topics.GetCount(), name);
+	return 0;
+}
+
 }
 
 int CmdMemory(ManagerStore& store, const Vector<String>& args) {
@@ -630,6 +688,7 @@ int CmdMemory(ManagerStore& store, const Vector<String>& args) {
 		       << "       Manager memory unprotect <target> <name>\n"
 		       << "       Manager memory replaceall <target> <find> <replace> [--apply]\n"
 		       << "       Manager memory import <workspace-dir> [target]\n"
+		       << "       Manager memory topics <target> <name> [comma,separated,topics]\n"
 		       << "target is <org/repo> or 'personal' for the root-level personal memory\n"
 		       << "protected records refuse edits inside their interval and ask their\n"
 		       << "questionnaire on stdin (answers must all be correct); delete stays free\n";
@@ -646,6 +705,8 @@ int CmdMemory(ManagerStore& store, const Vector<String>& args) {
 		return CmdMemoryReplaceAll(store, args);
 	if(action == "import")
 		return CmdMemoryImport(store, args);
+	if(action == "topics")
+		return CmdMemoryTopics(store, args);
 
 	String dir, what;
 	if(!ResolveTarget(store, args, 1, dir, what)) {

@@ -53,6 +53,42 @@ void TestV1Compat(const String& root) {
 	EXPECT(!r.created);
 }
 
+void TestTopicsWrites(const String& root) {
+	String dir = AppendFileName(root, "topics-write");
+	Vector<String> topics;
+	topics.Add(" ui ");
+	topics.Add("");
+	topics.Add("smoke");
+	MemoryWriteResult r = MemorySet(dir, "topic note", "alpha beta", "tester",
+	                               Vector<String>(), MemoryNowEpoch(), &topics);
+	EXPECT(r.ok);
+	MemoryRecord rec;
+	EXPECT(MemoryGet(dir, "topic note", rec));
+	EXPECT(rec.topics.GetCount() == 2);          // trimmed, empties dropped
+	EXPECT(rec.topics[0] == "ui" && rec.topics[1] == "smoke");
+	// A text-only write keeps the stored topics (nullptr leaves them alone).
+	r = MemorySet(dir, "topic note", "alpha beta gamma", "tester", Vector<String>(),
+	              MemoryNowEpoch() + 1);
+	EXPECT(r.ok);
+	EXPECT(MemoryGet(dir, "topic note", rec) && rec.topics.GetCount() == 2 && rec.text == "alpha beta gamma");
+	// Replacement is replace-semantics: an empty list clears.
+	Vector<String> none;
+	r = MemorySet(dir, "topic note", "alpha beta gamma", "tester", Vector<String>(),
+	              MemoryNowEpoch() + 2, &none);
+	EXPECT(r.ok);
+	EXPECT(MemoryGet(dir, "topic note", rec) && rec.topics.IsEmpty());
+	// Topic filters see what was written.
+	topics.Clear();
+	topics.Add("zed");
+	r = MemorySet(dir, "topic note", "beta only", "tester", Vector<String>(),
+	              MemoryNowEpoch() + 3, &topics);
+	EXPECT(r.ok);
+	Vector<MemoryHit> hits = MemorySearch(dir, "beta", "zed", 10);
+	EXPECT(hits.GetCount() == 1 && hits[0].name == "topic note");
+	hits = MemorySearch(dir, "beta", "other", 10);
+	EXPECT(hits.IsEmpty());
+}
+
 void TestRoundTrip(const String& root) {
 	String dir = AppendFileName(root, "scope2");
 	int now = MemoryNowEpoch();
@@ -298,6 +334,18 @@ void TestCli(String root) {
 	// Unknown targets are refused everywhere.
 	a.Clear(); a.Add("list"); a.Add("nosuchorg/nosuchrepo");
 	EXPECT(CmdMemory(store, a) == 1);
+	// The topics action replaces the list of an existing record and refuses unknown ones.
+	a.Clear(); a.Add("topics"); a.Add("personal"); a.Add("imp"); a.Add("alpha, beta");
+	EXPECT(CmdMemory(store, a) == 0);
+	MemoryRecord topical;
+	EXPECT(MemoryGet(user_dir, "imp", topical));
+	EXPECT(topical.topics.GetCount() == 2 && topical.topics[0] == "alpha" && topical.topics[1] == "beta");
+	a.Clear(); a.Add("topics"); a.Add("personal"); a.Add("ghost"); a.Add("x");
+	EXPECT(CmdMemory(store, a) == 1);
+	// Clearing with no list at all empties the topics.
+	a.Clear(); a.Add("topics"); a.Add("personal"); a.Add("imp");
+	EXPECT(CmdMemory(store, a) == 0);
+	EXPECT(MemoryGet(user_dir, "imp", topical) && topical.topics.IsEmpty());
 }
 
 void TestBootstrap(const String& root) {
@@ -326,6 +374,7 @@ int main(int argv, char* argc[]) {
 	TestDeleteUnguarded(root);
 	TestPolicyIsGuarded(root);
 	TestSearchAndTopics(root);
+	TestTopicsWrites(root);
 	TestReplaceAll(root);
 	TestScopeDirs();
 	TestImport(root);

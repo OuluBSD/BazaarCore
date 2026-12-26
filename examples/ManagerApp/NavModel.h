@@ -56,9 +56,12 @@ public:
 	String CurrentMemoryDir() const;                     // scope of the current location
 	String CurrentMemorySlug() const;                    // scope owner slug ("#personal" included)
 	MemoryGuard GuardFor(const String& dir, const String& name) const;
-	bool AddMemoryRecord(const String& dir, const String& name, const String& text, String& error);
+	bool AddMemoryRecord(const String& dir, const String& name, const String& text,
+	                     const Vector<String>& topics, String& error);
 	bool EditMemoryRecord(const String& dir, const String& name, const String& text,
 	                      const Vector<String>& answers, String& error);
+	bool SetMemoryTopics(const String& dir, const String& name, const Vector<String>& topics,
+	                     const Vector<String>& answers, String& error);
 	bool DeleteMemoryRecord(const String& dir, const String& name);
 	bool ProtectMemoryRecord(const String& dir, const String& name, int interval_secs,
 	                         const Vector<MemoryQuestion>& questions, bool unprotect,

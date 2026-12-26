@@ -337,7 +337,8 @@ MemoryGuard ManagerNav::GuardFor(const String& dir, const String& name) const
 	return EvaluateMemoryEdit(rec, Vector<String>(), MemoryNowEpoch());
 }
 
-bool ManagerNav::AddMemoryRecord(const String& dir, const String& name, const String& text, String& error)
+bool ManagerNav::AddMemoryRecord(const String& dir, const String& name, const String& text,
+                                 const Vector<String>& topics, String& error)
 {
 	if(dir.IsEmpty() || name.IsEmpty()) {
 		error = "empty scope or name";
@@ -348,7 +349,8 @@ bool ManagerNav::AddMemoryRecord(const String& dir, const String& name, const St
 		error = "record already exists: " + name;
 		return false;
 	}
-	MemoryWriteResult r = MemorySet(dir, name, text, "ManagerApp", Vector<String>(), MemoryNowEpoch());
+	MemoryWriteResult r = MemorySet(dir, name, text, "ManagerApp", Vector<String>(),
+	                                MemoryNowEpoch(), &topics);
 	error = r.error;
 	return r.ok;
 }
@@ -361,6 +363,25 @@ bool ManagerNav::EditMemoryRecord(const String& dir, const String& name, const S
 		return false;
 	}
 	MemoryWriteResult r = MemorySet(dir, name, text, "ManagerApp", answers, MemoryNowEpoch());
+	error = r.error;
+	return r.ok;
+}
+
+// Topics are metadata but the write still goes through the guard like any edit.
+bool ManagerNav::SetMemoryTopics(const String& dir, const String& name, const Vector<String>& topics,
+                                 const Vector<String>& answers, String& error)
+{
+	if(dir.IsEmpty()) {
+		error = "not in a memory scope";
+		return false;
+	}
+	MemoryRecord rec;
+	if(!MemoryGet(dir, name, rec)) {
+		error = "record not found: " + name;
+		return false;
+	}
+	MemoryWriteResult r = MemorySet(dir, name, rec.text, "ManagerApp", answers,
+	                                MemoryNowEpoch(), &topics);
 	error = r.error;
 	return r.ok;
 }

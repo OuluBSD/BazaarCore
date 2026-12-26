@@ -80,8 +80,11 @@ struct MemoryWriteResult {
 
 // Create-or-update one record through the guard. `answers` feeds the questionnaire
 // of an existing protected record. Editing a nonexistent name always creates.
+// `topics` (when given) replaces the record's topic list -- entries are trimmed,
+// empties dropped; passing nullptr leaves the stored topics untouched.
 MemoryWriteResult MemorySet(const String& dir, const String& name, const String& text,
-                            const String& author, const Vector<String>& answers, int now);
+                            const String& author, const Vector<String>& answers, int now,
+                            const Vector<String>* topics = nullptr);
 
 // Unguarded: erasure must stay fast for the human antidote use case.
 bool MemoryDelete(const String& dir, const String& name);

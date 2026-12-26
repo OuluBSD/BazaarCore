@@ -306,6 +306,7 @@ public:
 				b.Add("Find / replace all...", [=] { ReplaceFlow(); });
 				if(record) {
 					b.Add("Edit text...\tF2", [=] { MemoryEditFlow(target.slug, target.title); });
+					b.Add("Set topics...",    [=] { MemoryTopicsFlow(target.slug, target.title); });
 					b.Add("Delete record",    [=] { MemoryDeleteFlow(target.slug, target.title); });
 					b.Add("Protect...",       [=] { MemoryProtectFlow(target.slug, target.title); });
 					b.Add("Unprotect",        [=] { MemoryUnprotectFlow(target.slug, target.title); });
@@ -663,6 +664,22 @@ public:
 		ShowDetail();
 	}
 
+	// Comma-separated list -> trimmed, non-empty entries ("a, b ,,c" -> a,b,c).
+	static Vector<String> SplitTopics(const String& text)
+	{
+		Vector<String> topics;
+		int start = 0;
+		for(int i = 0; i <= text.GetCount(); i++) {
+			if(i < text.GetCount() && text[i] != ',')
+				continue;
+			String t = TrimBoth(text.Mid(start, i - start));
+			if(!t.IsEmpty())
+				topics.Add(t);
+			start = i + 1;
+		}
+		return topics;
+	}
+
 	void AddMemoryFlow()
 	{
 		String dir = nav.CurrentMemoryDir();
@@ -678,8 +695,11 @@ public:
 			ErrorOK("Empty record name.");
 			return;
 		}
+		String topics_txt;
+		if(!EditText(topics_txt, "Add memory record", "Topics (comma separated, blank = none)"))
+			return;
 		String error;
-		if(!nav.AddMemoryRecord(dir, name, String(), error)) {
+		if(!nav.AddMemoryRecord(dir, name, String(), SplitTopics(topics_txt), error)) {
 			ErrorOK(error);
 			return;
 		}
@@ -687,6 +707,31 @@ public:
 		MemoryRecord rec;
 		if(MemoryGet(dir, name, rec))
 			BeginMemEdit(nav.CurrentMemorySlug(), name, rec);
+	}
+
+	void MemoryTopicsFlow(const String& slug, const String& name)
+	{
+		String dir = nav.MemoryDirForSlug(slug);
+		MemoryRecord rec;
+		if(dir.IsEmpty() || !MemoryGet(dir, name, rec)) {
+			ErrorOK("Record could not be read: " + name);
+			return;
+		}
+		Vector<String> answers;
+		if(!rec.policy.questions.IsEmpty() && !AskGuardAnswers(rec, answers))
+			return;   // replacing the topic list is itself a guarded edit
+		String joined = rec.topics.IsEmpty() ? String("(none)") : Join(rec.topics, ", ");
+		String topics_txt;
+		if(!EditText(topics_txt, Format("Set topics ('%s')", name),
+		           Format("Now: %s -- enter comma separated topics; blank clears", joined)))
+			return;
+		String error;
+		bool ok = nav.SetMemoryTopics(dir, name, SplitTopics(topics_txt), answers, error);
+		NavNode target;
+		target.kind = NavNode::MEMORY_RECORD;
+		target.slug = slug;
+		target.title = name;
+		RefreshAfterMem(target, ok, "topics of '" + name + "'", error);
 	}
 
 	void MemoryDeleteFlow(const String& slug, const String& name)
@@ -948,8 +993,9 @@ static int RunMemoryChecks()
 
 	// Personal scope: add, edit, guard, penalty, delete.
 	String error;
-	check(nav.AddMemoryRecord(personal_dir, "clause", "the poisoned clause text", error), "add personal record");
-	check(!nav.AddMemoryRecord(personal_dir, "clause", "x", error), "duplicate add refused");
+	check(nav.AddMemoryRecord(personal_dir, "clause", "the poisoned clause text", Vector<String>(), error),
+	      "add personal record");
+	check(!nav.AddMemoryRecord(personal_dir, "clause", "x", Vector<String>(), error), "duplicate add refused");
 	MemoryRecord rec;
 	check(MemoryGet(personal_dir, "clause", rec), "record readable");
 	check(nav.EditMemoryRecord(personal_dir, "clause", "v2", Vector<String>(), error), "unguarded edit");
@@ -996,7 +1042,8 @@ static int RunMemoryChecks()
 	check(nav.CurrentMemoryDir() == project_dir, "CurrentMemoryDir resolves project scope");
 	check(nav.CurrentMemorySlug() == project.slug, "CurrentMemorySlug resolves");
 	error = String();
-	check(nav.AddMemoryRecord(project_dir, "proj note", "alpha beta gamma", error), "add project record");
+	check(nav.AddMemoryRecord(project_dir, "proj note", "alpha beta gamma", Vector<String>(), error),
+	      "add project record");
 	Vector<MemoryHit> hits = nav.SearchMemory(project_dir, "beta", "");
 	check(hits.GetCount() == 1 && hits[0].name == "proj note", "search finds the record");
 	hits = nav.SearchMemory(project_dir, "beta", "other-topic");
@@ -1011,6 +1058,23 @@ static int RunMemoryChecks()
 	leaf.title = "proj note";
 	String detail_text = nav.Detail(leaf);
 	check(detail_text.Find("alpha beta delta") >= 0, "detail shows edited text");
+
+	// Topic metadata: guarded replacement with trimming, search filter, persistence.
+	Vector<String> topics_in;
+	topics_in.Add(" ui ");
+	topics_in.Add("smoke");
+	check(nav.SetMemoryTopics(project_dir, "proj note", topics_in, Vector<String>(), error), "set topics");
+	check(MemoryGet(project_dir, "proj note", rec) && rec.topics.GetCount() == 2 &&
+	      rec.topics[0] == "ui" && rec.topics[1] == "smoke", "topics stored trimmed");
+	hits = nav.SearchMemory(project_dir, "delta", "smoke");
+	check(hits.GetCount() == 1, "topic filter finds by the new topic");
+	check(nav.EditMemoryRecord(project_dir, "proj note", "alpha beta delta", Vector<String>(), error),
+	      "rewrite the same text");
+	check(MemoryGet(project_dir, "proj note", rec) && rec.topics.GetCount() == 2,
+	      "text-only edit keeps topics");
+	Vector<String> no_topics;
+	check(nav.SetMemoryTopics(project_dir, "proj note", no_topics, Vector<String>(), error), "clear topics");
+	check(MemoryGet(project_dir, "proj note", rec) && rec.topics.IsEmpty(), "blank list clears topics");
 	check(!nav.Enter(leaf), "memory records are leaves");
 	nav.Up();
 
