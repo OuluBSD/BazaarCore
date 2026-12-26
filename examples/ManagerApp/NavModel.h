@@ -9,13 +9,15 @@ using namespace Upp;
 // Levels: organisation -> repository -> {Phases, Packages} -> phase -> task.
 
 struct NavNode : Moveable<NavNode> {
-	enum Kind { UP, ORG, REPO, SECTION, PHASE, TASK, PACKAGE };
+	// MEMORY_RECORD is a leaf like TASK/PACKAGE; the "#personal" slug marks the
+	// root-level personal-memory scope, other slugs are project scopes.
+	enum Kind { UP, ORG, REPO, SECTION, PHASE, TASK, PACKAGE, MEMORY_RECORD };
 	int    kind = UP;
 	String label;    // shown in the list
 	String info;     // second column
-	String slug;     // project slug (REPO, SECTION, PHASE, TASK, PACKAGE)
+	String slug;     // project slug (REPO, SECTION, PHASE, TASK, PACKAGE, MEMORY_RECORD)
 	int    seq = 0;  // phase seq or task seq
-	String title;    // package title
+	String title;    // package title or memory record name
 };
 
 class ManagerNav {
@@ -46,6 +48,24 @@ public:
 	bool SetPackageScale(const NavNode& n, bool strategy, int value);
 	bool SetPackageStatus(const NavNode& n, const String& status);
 	bool SetProjectStrategy(const String& slug, int value);
+
+	// Memory scopes and operations (Seppo, 2026-12-25: the human antidote tool
+	// side of the guarded store; every write goes through the library guards).
+	static String PersonalScopeSlug() { return "#personal"; }
+	String MemoryDirForSlug(const String& slug) const;   // "" when unknown
+	String CurrentMemoryDir() const;                     // scope of the current location
+	String CurrentMemorySlug() const;                    // scope owner slug ("#personal" included)
+	MemoryGuard GuardFor(const String& dir, const String& name) const;
+	bool AddMemoryRecord(const String& dir, const String& name, const String& text, String& error);
+	bool EditMemoryRecord(const String& dir, const String& name, const String& text,
+	                      const Vector<String>& answers, String& error);
+	bool DeleteMemoryRecord(const String& dir, const String& name);
+	bool ProtectMemoryRecord(const String& dir, const String& name, int interval_secs,
+	                         const Vector<MemoryQuestion>& questions, bool unprotect,
+	                         const Vector<String>& answers, String& error);
+	Vector<MemoryHit> SearchMemory(const String& dir, const String& query, const String& topic) const;
+	MemoryReplaceResult ReplaceMemoryAll(const String& dir, const String& find, const String& replace,
+	                                     bool apply, const Vector<String>& answers);
 
 	static String OrgOf(const String& slug);
 	static String RepoOf(const String& slug);

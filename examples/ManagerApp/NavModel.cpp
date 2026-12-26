@@ -1,5 +1,45 @@
 #include "NavModel.h"
 
+#include <time.h>
+
+namespace {
+
+// Human-readable epoch stamp for the detail pane ("-" before the first edit).
+String EpochText(int epoch)
+{
+	if(epoch <= 0)
+		return "-";
+	time_t t = (time_t)epoch;
+	struct tm *lt = localtime(&t);
+	if(!lt)
+		return AsString(epoch);
+	char buf[32];
+	strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", lt);
+	return buf;
+}
+
+// Second column of a memory row: protection marker and topics.
+String MemoryRowInfo(const MemoryRecord& rec)
+{
+	String s;
+	if(rec.policy.protect || rec.policy.interval_secs > 0 || !rec.policy.questions.IsEmpty()) {
+		s = "[protected";
+		if(rec.policy.penalty_until > MemoryNowEpoch())
+			s += ", penalized";
+		s += "]";
+	}
+	if(!rec.topics.IsEmpty()) {
+		if(!s.IsEmpty())
+			s += " ";
+		s += Join(rec.topics, ",");
+	}
+	if(s.IsEmpty())
+		s = EpochText(rec.modified);
+	return s;
+}
+
+}
+
 String ManagerNav::OrgOf(const String& slug)
 {
 	int slash = slug.Find('/');
@@ -41,6 +81,12 @@ Vector<NavNode> ManagerNav::Children() const
 			n.info = AsString(count) + " repos";
 			r.Add(pick(n));
 		}
+		NavNode personal;
+		personal.kind = NavNode::SECTION;
+		personal.slug = PersonalScopeSlug();
+		personal.label = "Personal memory";
+		personal.info = AsString(MemoryListScope(MemoryDirForSlug(personal.slug)).GetCount()) + " records";
+		r.Add(pick(personal));
 		return r;
 	}
 
@@ -71,10 +117,38 @@ Vector<NavNode> ManagerNav::Children() const
 		pk.label = "Packages";
 		pk.info = AsString(store.PackagesFor(top.slug).GetCount());
 		r.Add(pick(pk));
+		NavNode mem;
+		mem.kind = NavNode::SECTION;
+		mem.slug = top.slug;
+		mem.label = "Memory";
+		mem.info = AsString(MemoryListScope(MemoryDirForSlug(top.slug)).GetCount()) + " records";
+		r.Add(pick(mem));
 		break;
 	}
 	case NavNode::SECTION:
-		if(top.label == "Phases") {
+		if(top.slug == PersonalScopeSlug()) {
+			for(const MemoryRecord& rec : MemoryListScope(MemoryDirForSlug(top.slug))) {
+				NavNode n;
+				n.kind = NavNode::MEMORY_RECORD;
+				n.slug = top.slug;
+				n.title = rec.name;
+				n.label = rec.name;
+				n.info = MemoryRowInfo(rec);
+				r.Add(pick(n));
+			}
+		}
+		else if(top.label == "Memory") {
+			for(const MemoryRecord& rec : MemoryListScope(MemoryDirForSlug(top.slug))) {
+				NavNode n;
+				n.kind = NavNode::MEMORY_RECORD;
+				n.slug = top.slug;
+				n.title = rec.name;
+				n.label = rec.name;
+				n.info = MemoryRowInfo(rec);
+				r.Add(pick(n));
+			}
+		}
+		else if(top.label == "Phases") {
 			for(const Phase* ph : store.PhasesFor(top.slug)) {
 				NavNode n;
 				n.kind = NavNode::PHASE;
@@ -122,7 +196,8 @@ Vector<NavNode> ManagerNav::Children() const
 
 bool ManagerNav::Enter(const NavNode& n)
 {
-	if(n.kind == NavNode::TASK || n.kind == NavNode::PACKAGE || n.kind == NavNode::UP)
+	if(n.kind == NavNode::TASK || n.kind == NavNode::PACKAGE || n.kind == NavNode::MEMORY_RECORD ||
+	   n.kind == NavNode::UP)
 		return false;
 	stack.Add(n);
 	return true;
@@ -189,9 +264,153 @@ String ManagerNav::Detail(const NavNode& n) const
 		              p->strategy_note.IsEmpty() ? String() : "  (" + p->strategy_note + ")",
 		              p->description);
 	}
+	case NavNode::MEMORY_RECORD: {
+		String dir = MemoryDirForSlug(n.slug);
+		MemoryRecord rec;
+		if(dir.IsEmpty() || !MemoryGet(dir, n.title, rec))
+			return n.title + "\nThis record could not be read.";
+		String policy_line = "unprotected";
+		if(rec.policy.protect || rec.policy.interval_secs > 0 || !rec.policy.questions.IsEmpty()) {
+			policy_line = Format("protected: min interval %d s, %d question(s)",
+			                     rec.policy.interval_secs, rec.policy.questions.GetCount());
+			if(rec.policy.penalty_until > MemoryNowEpoch())
+				policy_line << ", penalized until " << EpochText(rec.policy.penalty_until);
+		}
+		String topics = rec.topics.IsEmpty() ? String("(none)") : Join(rec.topics, ", ");
+		return Format("%s   [%s]\nAuthor: %s\nCreated: %s\nModified: %s\nTopics: %s\nPolicy: %s\n\n%s",
+		              rec.name, n.slug == PersonalScopeSlug() ? "personal" : n.slug,
+		              rec.author.IsEmpty() ? "(unknown)" : rec.author,
+		              EpochText(rec.created), EpochText(rec.modified), topics, policy_line, rec.text);
+	}
 	default:
 		return String();
 	}
+}
+
+String ManagerNav::MemoryDirForSlug(const String& slug) const
+{
+	if(slug == PersonalScopeSlug())
+		return AppendFileName(store.RootDir(), "user-memory");
+	return MemoryScopeDir(store, slug);
+}
+
+String ManagerNav::CurrentMemoryDir() const
+{
+	if(stack.IsEmpty())
+		return String();
+	const NavNode& top = stack.Top();
+	switch(top.kind) {
+	case NavNode::SECTION:
+		if(top.slug == PersonalScopeSlug() || top.label == "Memory")
+			return MemoryDirForSlug(top.slug);
+		return String();
+	case NavNode::MEMORY_RECORD:
+		return MemoryDirForSlug(top.slug);
+	default:
+		return String();
+	}
+}
+
+String ManagerNav::CurrentMemorySlug() const
+{
+	if(stack.IsEmpty())
+		return String();
+	const NavNode& top = stack.Top();
+	switch(top.kind) {
+	case NavNode::SECTION:
+		if(top.slug == PersonalScopeSlug() || top.label == "Memory")
+			return top.slug;
+		return String();
+	case NavNode::MEMORY_RECORD:
+		return top.slug;
+	default:
+		return String();
+	}
+}
+
+MemoryGuard ManagerNav::GuardFor(const String& dir, const String& name) const
+{
+	MemoryRecord rec;
+	if(dir.IsEmpty() || !MemoryGet(dir, name, rec))
+		return MemoryGuard();
+	// EvaluateMemoryEdit may mark a penalty on the probe copy; discard it.
+	return EvaluateMemoryEdit(rec, Vector<String>(), MemoryNowEpoch());
+}
+
+bool ManagerNav::AddMemoryRecord(const String& dir, const String& name, const String& text, String& error)
+{
+	if(dir.IsEmpty() || name.IsEmpty()) {
+		error = "empty scope or name";
+		return false;
+	}
+	MemoryRecord existing;
+	if(MemoryGet(dir, name, existing)) {
+		error = "record already exists: " + name;
+		return false;
+	}
+	MemoryWriteResult r = MemorySet(dir, name, text, "ManagerApp", Vector<String>(), MemoryNowEpoch());
+	error = r.error;
+	return r.ok;
+}
+
+bool ManagerNav::EditMemoryRecord(const String& dir, const String& name, const String& text,
+                                  const Vector<String>& answers, String& error)
+{
+	if(dir.IsEmpty()) {
+		error = "not in a memory scope";
+		return false;
+	}
+	MemoryWriteResult r = MemorySet(dir, name, text, "ManagerApp", answers, MemoryNowEpoch());
+	error = r.error;
+	return r.ok;
+}
+
+bool ManagerNav::DeleteMemoryRecord(const String& dir, const String& name)
+{
+	return !dir.IsEmpty() && MemoryDelete(dir, name);
+}
+
+bool ManagerNav::ProtectMemoryRecord(const String& dir, const String& name, int interval_secs,
+                                     const Vector<MemoryQuestion>& questions, bool unprotect,
+                                     const Vector<String>& answers, String& error)
+{
+	if(dir.IsEmpty()) {
+		error = "not in a memory scope";
+		return false;
+	}
+	MemoryRecord rec;
+	if(!MemoryGet(dir, name, rec)) {
+		error = "record not found: " + name;
+		return false;
+	}
+	MemoryPolicy policy;
+	if(!unprotect) {
+		policy.interval_secs = interval_secs;
+		for(int i = 0; i < questions.GetCount(); i++)
+			policy.questions.Add(questions[i]);
+		policy.protect = interval_secs > 0 || !policy.questions.IsEmpty();
+	}
+	MemoryWriteResult r = MemorySetPolicy(dir, name, policy, "ManagerApp", answers, MemoryNowEpoch());
+	error = r.error;
+	return r.ok;
+}
+
+Vector<MemoryHit> ManagerNav::SearchMemory(const String& dir, const String& query, const String& topic) const
+{
+	if(dir.IsEmpty())
+		return Vector<MemoryHit>();
+	return MemorySearch(dir, query, topic, 50);
+}
+
+MemoryReplaceResult ManagerNav::ReplaceMemoryAll(const String& dir, const String& find, const String& replace,
+                                                 bool apply, const Vector<String>& answers)
+{
+	if(dir.IsEmpty()) {
+		MemoryReplaceResult r;
+		r.error = "not in a memory scope";
+		return r;
+	}
+	return MemoryReplaceAll(dir, find, replace, "ManagerApp", apply, answers, MemoryNowEpoch());
 }
 
 bool ManagerNav::SetTaskStatus(const NavNode& n, const String& status)

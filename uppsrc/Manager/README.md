@@ -21,17 +21,33 @@ Task lists hide `done` tasks by default and show only sequence, status and title
 
 Build with `uppbuilder Manager` in BazaarCore.
 
-## Project memory
+## Memory (project and personal)
 
-Named text records store reusable project context in `<root>/<org>/<project>/memory/` as JSON. Names are case-sensitive and may contain spaces; quote names and text in the shell. `add` requires a new name, `set` replaces an existing record, and `get` prints the stored text exactly.
+Named text records store reusable context as JSON in two scopes: project memory under `<root>/<org>/<project>/memory/` and personal memory under `<root>/user-memory/` (target name `personal`). Names are case-sensitive and may contain spaces; quote names and text in the shell. `add` requires a new name, `set` replaces an existing record, and `get` prints the stored text exactly. Older `{name,text}` records load unchanged.
 
 ```sh
 mgr memory add OuluBSD/BazaarCore "Build notes" "Shared project context"
-mgr memory list OuluBSD/BazaarCore
+mgr memory list personal
 mgr memory get OuluBSD/BazaarCore "Build notes"
 mgr memory set OuluBSD/BazaarCore "Build notes" "Updated context"
 mgr memory delete OuluBSD/BazaarCore "Build notes"
+mgr memory search OuluBSD/BazaarCore broker --topic infra
 ```
+
+### Protected records
+
+Every writer (CLI, ManagerApp, SweAgentTui, agent tools) goes through one guarded write path. `protect` adds a minimum edit interval and/or a questionnaire whose answers must all be correct; the rules bind humans and agents alike, and changing the protection is itself a guarded edit. A wrong answer extends a penalty window (at least 300 s). `delete` stays unguarded so a poisoned record can always be erased fast; git history is the audit trail.
+
+```sh
+mgr memory protect OuluBSD/BazaarCore "Conventions" 3600
+mgr memory protect OuluBSD/BazaarCore "Conventions" ask "Which release?" "v2"
+mgr memory unprotect OuluBSD/BazaarCore "Conventions"
+mgr memory replaceall personal "old clause" "new clause"          # preview
+mgr memory replaceall personal "old clause" "new clause" --apply
+mgr memory import ~/work/repo                                      # .sweagent/memory/*.md -> personal
+```
+
+Questionnaire answers are typed on stdin, one line per question (`Q1: ... > `); piping answers works too. Headless checks: `uppbuilder tests/MemoryStoreCheck && bin/MemoryStoreCheck`.
 
 ## Human-input records
 

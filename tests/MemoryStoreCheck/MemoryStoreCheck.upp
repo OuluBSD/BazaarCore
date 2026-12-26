@@ -1,0 +1,11 @@
+description "Headless checks for the guarded Manager memory store";
+
+uses
+	Core,
+	Manager;
+
+file
+	main.cpp;
+
+mainconfig
+	"" = "";
