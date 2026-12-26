@@ -5,7 +5,8 @@ NAMESPACE_UPP
 struct ManagerConfig {
     String root;
     Vector<ManagerScanRoot> scan_roots;
-    void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots); }
+    Vector<ManagerRootBinding> roots;   // per-org Plans roots; absent in old files => empty
+    void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots)("roots", roots); }
 };
 
 static String ExpandRoot(String path) {
@@ -98,6 +99,105 @@ bool ManagerLoadScanRoots(Vector<ManagerScanRoot>& roots) {
     return true;
 }
 
+bool ManagerLoadRootBindings(Vector<ManagerRootBinding>& out) {
+    out.Clear();
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) return false;
+    for(ManagerRootBinding& b : cfg.roots) {
+        ManagerRootBinding e;
+        e.org = b.org;
+        e.dir = ExpandRoot(b.dir);
+        out.Add(pick(e));
+    }
+    return true;
+}
+
+bool ManagerBindOrgRoot(const String& org, const String& dir, String& error) {
+    String o = TrimBoth(org);
+    String d = TrimBoth(dir);
+    if(o.IsEmpty()) {
+        error = "empty organization";
+        return false;
+    }
+    if(d.IsEmpty()) {
+        error = "empty root directory";
+        return false;
+    }
+    d = ExpandRoot(d);
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) {
+        error = "cannot read configuration";
+        return false;
+    }
+    bool replaced = false;
+    for(int i = 0; i < cfg.roots.GetCount(); i++) {
+        if(cfg.roots[i].org == o) {
+            cfg.roots[i].dir = d;   // duplicate org replaces its previous dir
+            replaced = true;
+            break;
+        }
+    }
+    if(!replaced) {
+        ManagerRootBinding b;
+        b.org = o;
+        b.dir = d;
+        cfg.roots.Add(pick(b));
+    }
+    if(!WriteConfig(cfg)) {
+        error = "cannot write configuration";
+        return false;
+    }
+    return true;
+}
+
+bool ManagerUnbindOrgRoot(const String& org, String& error) {
+    String o = TrimBoth(org);
+    if(o.IsEmpty()) {
+        error = "empty organization";
+        return false;
+    }
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) {
+        error = "cannot read configuration";
+        return false;
+    }
+    bool found = false;
+    Vector<ManagerRootBinding> keep;
+    for(int i = 0; i < cfg.roots.GetCount(); i++) {
+        if(cfg.roots[i].org == o) {
+            found = true;
+            continue;
+        }
+        keep.Add(pick(cfg.roots[i]));
+    }
+    if(!found) {
+        error = Format("no root is bound to '%s'", o);
+        return false;
+    }
+    cfg.roots = pick(keep);
+    if(!WriteConfig(cfg)) {
+        error = "cannot write configuration";
+        return false;
+    }
+    return true;
+}
+
+String ManagerRootForOrg(const String& org) {
+    String o = TrimBoth(org);
+    if(!o.IsEmpty()) {
+        Vector<ManagerRootBinding> roots;
+        if(ManagerLoadRootBindings(roots)) {
+            for(int i = 0; i < roots.GetCount(); i++) {
+                if(roots[i].org == o && !roots[i].dir.IsEmpty())
+                    return roots[i].dir;
+            }
+        }
+    }
+    String root;
+    ManagerLoadRoot(root);   // default: configured root, else ~/Plans
+    return root;
+}
+
 int CmdConfig(const Vector<String>& args) {
     if(args.GetCount() == 2 && args[0] == "get" && args[1] == "root") {
         String root;
@@ -111,6 +211,34 @@ int CmdConfig(const Vector<String>& args) {
         cfg.root = ExpandRoot(args[2]);
         if(!WriteConfig(cfg)) return 1;
         Cout() << "root = " << cfg.root << "\n";
+        return 0;
+    }
+    if(args.GetCount() == 2 && args[0] == "get" && args[1] == "roots") {
+        String root;
+        if(!ManagerLoadRoot(root)) return 1;
+        Cout() << root << "\n";
+        Vector<ManagerRootBinding> roots;
+        if(!ManagerLoadRootBindings(roots)) return 1;
+        for(const ManagerRootBinding& b : roots)
+            Cout() << b.org << " -> " << b.dir << "\n";
+        return 0;
+    }
+    if(args.GetCount() == 3 && args[0] == "bind" && !args[1].IsEmpty() && !args[2].IsEmpty()) {
+        String error;
+        if(!ManagerBindOrgRoot(args[1], args[2], error)) {
+            Cerr() << "Manager: " << error << "\n";
+            return 1;
+        }
+        Cout() << "bound " << TrimBoth(args[1]) << " -> " << ExpandRoot(TrimBoth(args[2])) << "\n";
+        return 0;
+    }
+    if(args.GetCount() == 2 && args[0] == "unbind" && !args[1].IsEmpty()) {
+        String error;
+        if(!ManagerUnbindOrgRoot(args[1], error)) {
+            Cerr() << "Manager: " << error << "\n";
+            return 1;
+        }
+        Cout() << "unbound " << TrimBoth(args[1]) << "\n";
         return 0;
     }
     if(args.GetCount() >= 2 && args[0] == "scan") {
@@ -151,6 +279,8 @@ int CmdConfig(const Vector<String>& args) {
         }
     }
     Cerr() << "usage: Manager config get root | config set root <path>\n"
+           << "       Manager config get roots\n"
+           << "       Manager config bind <org> <dir> | config unbind <org>\n"
            << "       Manager config scan list | scan add <dir> <org> | scan remove <dir>\n";
     return 1;
 }

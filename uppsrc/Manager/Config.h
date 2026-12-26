@@ -12,9 +12,21 @@ struct ManagerScanRoot : Moveable<ManagerScanRoot> {
     void Jsonize(JsonIO& json) { json("dir", dir)("org", org); }
 };
 
+// Binds one organisation's projects to their own Plans root. Unbound orgs
+// keep resolving through the legacy single 'root'.
+struct ManagerRootBinding : Moveable<ManagerRootBinding> {
+    String org;
+    String dir;
+    void Jsonize(JsonIO& json) { json("org", org)("dir", dir); }
+};
+
 bool ManagerLoadScanRoots(Vector<ManagerScanRoot>& roots);   // dirs are expanded (~)
 bool ManagerLoadRoot(String& root);
 bool ManagerLoadRoot(String& root, bool& has_configured_root);
+bool ManagerLoadRootBindings(Vector<ManagerRootBinding>& out);   // dirs are expanded (~)
+bool ManagerBindOrgRoot(const String& org, const String& dir, String& error);
+bool ManagerUnbindOrgRoot(const String& org, String& error);
+String ManagerRootForOrg(const String& org);   // binding's dir, else the default root
 int CmdConfig(const Vector<String>& args);
 
 #endif

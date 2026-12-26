@@ -336,6 +336,7 @@ public:
 			return false;
 		}
 		store.SetRootDir(root);
+		store.ApplyConfigBindings();
 		if(!store.LoadAll()) {
 			root_status = "Could not load Manager projects from " + root;
 			return false;

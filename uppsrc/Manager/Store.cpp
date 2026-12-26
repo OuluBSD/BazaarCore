@@ -24,8 +24,41 @@ String ManagerStore::FileNameFor(int seq, const String& slug) {
 	return PadSeq(seq) + "-" + slug + ".json";
 }
 
+void ManagerStore::SetOrgRoot(const String& org, const String& dir) {
+	for(int i = 0; i < org_roots.GetCount(); i++) {
+		if(org_roots[i].org == org) {
+			org_roots[i].dir = dir;
+			return;
+		}
+	}
+	ManagerOrgRoot r;
+	r.org = org;
+	r.dir = dir;
+	org_roots.Add(pick(r));
+}
+
+void ManagerStore::ApplyConfigBindings() {
+	org_roots.Clear();
+	Vector<ManagerRootBinding> bindings;
+	if(!ManagerLoadRootBindings(bindings))
+		return;   // malformed config already reported via Cerr by the reader
+	for(int i = 0; i < bindings.GetCount(); i++)
+		SetOrgRoot(bindings[i].org, bindings[i].dir);
+}
+
 String ManagerStore::ProjectDir(const String& slug) const {
-	return AppendFileName(ProjectsDir(), slug);
+	int slash = slug.Find('/');
+	String org = slash >= 0 ? slug.Left(slash) : String();
+	String base = ProjectsDir();
+	if(!org.IsEmpty()) {
+		for(int i = 0; i < org_roots.GetCount(); i++) {
+			if(org_roots[i].org == org) {
+				base = org_roots[i].dir;
+				break;
+			}
+		}
+	}
+	return AppendFileName(base, slug);
 }
 
 String ManagerStore::ProjectFile(const String& slug) const {
@@ -54,20 +87,37 @@ bool ManagerStore::LoadAll() {
 	tasks.Clear();
 	packages.Clear();
 
-	if(!DirectoryExists(ProjectsDir()))
-		return true;  // empty store is valid
-
-	FindFile org(AppendFileName(ProjectsDir(), "*"));
-	while(org) {
-		if(org.IsDirectory() && org.GetName() != "." && org.GetName() != "..") {
-			FindFile repo(AppendFileName(org.GetPath(), "*"));
-			while(repo) {
-				if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json")))
-					if(!LoadProject(org.GetName() + "/" + repo.GetName())) return false;
-				repo.Next();
+	if(DirectoryExists(ProjectsDir())) {
+		FindFile org(AppendFileName(ProjectsDir(), "*"));
+		while(org) {
+			if(org.IsDirectory() && org.GetName() != "." && org.GetName() != "..") {
+				FindFile repo(AppendFileName(org.GetPath(), "*"));
+				while(repo) {
+					if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json")))
+						if(!LoadProject(org.GetName() + "/" + repo.GetName())) return false;
+					repo.Next();
+				}
 			}
+			org.Next();
 		}
-		org.Next();
+	}
+
+	// Bound orgs live under their own roots; scan those subtrees too so
+	// projects stored there are rediscovered. FindProject guards against
+	// double loads when a bound root sits inside the default one.
+	for(int i = 0; i < org_roots.GetCount(); i++) {
+		String org_dir = AppendFileName(org_roots[i].dir, org_roots[i].org);
+		if(!DirectoryExists(org_dir))
+			continue;
+		FindFile repo(AppendFileName(org_dir, "*"));
+		while(repo) {
+			if(repo.IsDirectory() && repo.GetName() != "." && repo.GetName() != ".." && FileExists(AppendFileName(repo.GetPath(), "project.json"))) {
+				String slug = org_roots[i].org + "/" + repo.GetName();
+				if(!FindProject(slug) && !LoadProject(slug))
+					return false;
+			}
+			repo.Next();
+		}
 	}
 
 	Sort(phases, [](const Phase& a, const Phase& b) {

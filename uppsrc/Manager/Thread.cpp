@@ -35,7 +35,7 @@ int CmdThread(ManagerStore& store, const Vector<String>& args) {
  if(args.GetCount() < 2) { Cerr() << "usage: Manager thread {add|list|show|get|set|delete} <org/repo> [name] [field] [text]\n"; return 1; }
  String action = args[0], project = store.ResolveProjectSlug(args[1]);
  if(project.IsEmpty()) { Cerr() << "Manager: project not found: " << args[1] << "\n"; return 1; }
- String dir = AppendFileName(AppendFileName(store.RootDir(), project), "threads");
+ String dir = AppendFileName(store.ProjectDir(project), "threads");
  if(action == "list" && args.GetCount() == 2) {
   Vector<String> names;
   FindFile ff(AppendFileName(dir, "*.json"));

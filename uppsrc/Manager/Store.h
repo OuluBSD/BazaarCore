@@ -1,7 +1,14 @@
 #ifndef _Manager_Store_h_
 #define _Manager_Store_h_
 
-// Stores projects under <root>/<organization>/<repository>.
+// Internal: one org -> root-directory binding held by ManagerStore.
+struct ManagerOrgRoot : Moveable<ManagerOrgRoot> {
+	String org;
+	String dir;
+};
+
+// Stores projects under <root>/<organization>/<repository>. Orgs with a
+// binding are stored under their own root instead of the default one.
 
 class ManagerStore {
 public:
@@ -11,8 +18,17 @@ public:
 	void SetRootDir(const String& dir);
 	String ProjectsDir() const { return root_dir; }
 
+	// Org -> root bindings. Wire ApplyConfigBindings() once after SetRootDir.
+	void SetOrgRoot(const String& org, const String& dir);
+	void ApplyConfigBindings();
+
+	// Resolves to <resolved-org-root>/<slug>; public so callers (e.g. memory
+	// scoping) route through the same org -> root mapping as storage.
+	String ProjectDir(const String& slug) const;
+
 	// Loads all projects (each project subtree fully). Returns false if a
-	// file is malformed (offending path is reported via Cerr).
+	// file is malformed (offending path is reported via Cerr). Also scans the
+	// bound roots' subtrees of their bound orgs.
 	bool LoadAll();
 
 	// ---------- Projects ----------
@@ -54,13 +70,13 @@ public:
 
 private:
 	String          root_dir;
+	Vector<ManagerOrgRoot> org_roots;   // bound orgs; empty => single-root behavior
 	Vector<Project> projects;
 	Vector<Phase>   phases;   // all projects' phases; sort by (project, seq)
 	Vector<Task>    tasks;    // all projects' tasks;  sort by (project, seq)
 	Vector<Package> packages; // all projects' packages; sort by (project, title)
 
 	static String PadSeq(int seq);
-	String        ProjectDir(const String& slug) const;
 	String        ProjectFile(const String& slug) const;
 	String        PhasePath(const Phase& p) const;
 	String        TaskPath(const Task& t) const;

@@ -388,6 +388,128 @@ void TestConfigOverride(const String& root) {
 	EXPECT(ManagerLoadRoot(r, has));
 }
 
+void TestMultiRoot(String root) {
+	String cfg_dir = AppendFileName(root, "multiroot");
+	RealizeDirectory(cfg_dir);
+	String default_root = AppendFileName(cfg_dir, "default-root");
+	String second_root = AppendFileName(cfg_dir, "second-root");
+	RealizeDirectory(default_root);
+	RealizeDirectory(second_root);
+	// Point the config override at a temp file FIRST so nothing touches the
+	// real configuration.
+	String cfg_path = AppendFileName(cfg_dir, "config.json");
+	SaveFile(cfg_path, Format("{\"root\":\"%s\"}", default_root));
+	SetEnv("MANAGER_CONFIG_PATH", cfg_path);
+	EXPECT(ManagerConfigPath() == cfg_path);
+
+	// ---- binding round-trips ----
+	String error;
+	EXPECT(ManagerBindOrgRoot("FakeOrg", second_root, error));
+	EXPECT(error.IsEmpty());
+	Vector<ManagerRootBinding> bindings;
+	EXPECT(ManagerLoadRootBindings(bindings));
+	EXPECT(bindings.GetCount() == 1 && bindings[0].org == "FakeOrg");
+	EXPECT(bindings[0].dir == NormalizePath(second_root));
+	// A duplicate org replaces its previous dir instead of piling up.
+	String alt_root = AppendFileName(cfg_dir, "alt-root");
+	EXPECT(ManagerBindOrgRoot("OtherOrg", second_root, error));
+	EXPECT(ManagerBindOrgRoot("OtherOrg", alt_root, error));
+	EXPECT(ManagerLoadRootBindings(bindings));
+	bool other_on_alt = false;
+	for(int i = 0; i < bindings.GetCount(); i++)
+		if(bindings[i].org == "OtherOrg")
+			other_on_alt = bindings[i].dir == NormalizePath(alt_root);
+	EXPECT(bindings.GetCount() == 2 && other_on_alt);
+	EXPECT(ManagerUnbindOrgRoot("OtherOrg", error));
+	EXPECT(ManagerLoadRootBindings(bindings));
+	EXPECT(bindings.GetCount() == 1 && bindings[0].org == "FakeOrg");
+	// Refusals: empty org, empty dir, unknown unbind.
+	EXPECT(!ManagerBindOrgRoot("", second_root, error));
+	EXPECT(!error.IsEmpty());
+	EXPECT(!ManagerBindOrgRoot("NoOrg", "", error));
+	EXPECT(!error.IsEmpty());
+	error.Clear();
+	EXPECT(!ManagerUnbindOrgRoot("NoSuchOrg", error));
+	EXPECT(!error.IsEmpty());
+	// The default root is the fallback for unbound orgs.
+	EXPECT(ManagerRootForOrg("FakeOrg") == NormalizePath(second_root));
+	EXPECT(ManagerRootForOrg("Whatever") == NormalizePath(default_root));
+
+	// ---- storage routing ----
+	String root_loaded;
+	EXPECT(ManagerLoadRoot(root_loaded));
+	ManagerStore store;
+	store.SetRootDir(root_loaded);
+	store.ApplyConfigBindings();
+	Project p;
+	p.title = "bound project";
+	p.slug = "FakeOrg/bound-repo";
+	p.org = "FakeOrg";
+	EXPECT(store.SaveProject(p));
+	String bound_proj = AppendFileName(AppendFileName(second_root, "FakeOrg"), "bound-repo");
+	EXPECT(FileExists(AppendFileName(bound_proj, "project.json")));
+	EXPECT(!FileExists(AppendFileName(AppendFileName(default_root, "FakeOrg"), "bound-repo/project.json")));
+	Phase ph;
+	ph.project = p.slug;
+	ph.seq = 1;
+	ph.title = "phase one";
+	ph.slug = "phase-one";
+	EXPECT(store.SavePhase(ph));
+	EXPECT(FileExists(AppendFileName(AppendFileName(bound_proj, "phases"), ManagerStore::FileNameFor(1, "phase-one"))));
+	Task t;
+	t.project = p.slug;
+	t.seq = 1;
+	t.phase_seq = 1;
+	t.title = "task one";
+	t.slug = "task-one";
+	EXPECT(store.SaveTask(t));
+	EXPECT(FileExists(AppendFileName(AppendFileName(bound_proj, "tasks"), ManagerStore::FileNameFor(1, "task-one"))));
+	// Reload so slug resolution works; the bound project must come back via
+	// the bound-root scan rather than the default root.
+	EXPECT(store.LoadAll());
+	EXPECT(store.FindProject("FakeOrg/bound-repo") != nullptr);
+	// Memory follows the project into the bound root.
+	String scope = MemoryScopeDir(store, p.slug);
+	EXPECT(scope == AppendFileName(bound_proj, "memory"));
+	int now = MemoryNowEpoch();
+	EXPECT(MemorySet(scope, "mr note", "bound-root text", "tester", Vector<String>(), now).ok);
+	MemoryRecord rec;
+	EXPECT(MemoryGet(scope, "mr note", rec) && rec.text == "bound-root text");
+	// An unbound org still lands under the default root.
+	Project q;
+	q.title = "plain project";
+	q.slug = "PlainOrg/plain-repo";
+	q.org = "PlainOrg";
+	EXPECT(store.SaveProject(q));
+	EXPECT(FileExists(AppendFileName(AppendFileName(AppendFileName(default_root, "PlainOrg"), "plain-repo"), "project.json")));
+
+	// ---- rediscovery in a fresh store ----
+	ManagerStore fresh;
+	fresh.SetRootDir(root_loaded);
+	fresh.ApplyConfigBindings();
+	EXPECT(fresh.LoadAll());
+	EXPECT(fresh.FindProject("FakeOrg/bound-repo") != nullptr);
+	EXPECT(fresh.FindProject("PlainOrg/plain-repo") != nullptr);
+	EXPECT(fresh.PhasesFor("FakeOrg/bound-repo").GetCount() == 1);
+	EXPECT(fresh.TasksFor("FakeOrg/bound-repo").GetCount() == 1);
+
+	// ---- unbind restores the fallback ----
+	EXPECT(ManagerUnbindOrgRoot("FakeOrg", error));
+	EXPECT(ManagerRootForOrg("FakeOrg") == NormalizePath(default_root));
+	EXPECT(ManagerLoadRootBindings(bindings) && bindings.IsEmpty());
+	ManagerStore plain_store;
+	plain_store.SetRootDir(root_loaded);
+	plain_store.ApplyConfigBindings();
+	Project after;
+	after.title = "after unbind";
+	after.slug = "FakeOrg/after-unbind";
+	after.org = "FakeOrg";
+	EXPECT(plain_store.SaveProject(after));
+	EXPECT(FileExists(AppendFileName(AppendFileName(AppendFileName(default_root, "FakeOrg"), "after-unbind"), "project.json")));
+	// Restore the normal config lookup for whatever runs next.
+	SetEnv("MANAGER_CONFIG_PATH", "");
+}
+
 }
 
 int main(int argv, char* argc[]) {
@@ -412,6 +534,7 @@ int main(int argv, char* argc[]) {
 	TestCli(root);
 	TestBootstrap(root);
 	TestConfigOverride(root);
+	TestMultiRoot(root);
 	Cout() << checks << " checks, " << failures << " failures\n";
 	return failures == 0 ? 0 : 1;
 }

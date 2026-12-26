@@ -32,7 +32,7 @@ struct IssueRecord : Moveable<IssueRecord> {
 };
 
 String IssuesDirOf(ManagerStore& store, const String& project) {
-	return AppendFileName(AppendFileName(store.RootDir(), project), "issues");
+	return AppendFileName(store.ProjectDir(project), "issues");
 }
 
 Vector<IssueRecord> LoadIssues(const String& dir, bool& ok) {

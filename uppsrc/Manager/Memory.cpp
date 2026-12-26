@@ -163,14 +163,9 @@ String MemoryScopeDir(ManagerStore& store, const String& target) {
 	String slug = store.ResolveProjectSlug(target);
 	if(slug.IsEmpty())
 		return String();
-	const Project* p = store.FindProject(slug);
-	if(!p)
-		return String();
-	String repo = slug;
-	int cut = slug.Find("/");
-	if(cut >= 0)
-		repo = slug.Mid(cut + 1);
-	return AppendFileName(AppendFileName(AppendFileName(store.RootDir(), p->org), repo), "memory");
+	// Route through the store's own org -> root mapping so project memory
+	// lives beside wherever that project is actually stored.
+	return AppendFileName(store.ProjectDir(slug), "memory");
 }
 
 bool MemoryLoadRecord(MemoryRecord& rec, const String& path) {

@@ -49,6 +49,9 @@ void ShowHelp() {
 	       << "configuration:\n"
 	       << "  Manager config get root          show the current data root\n"
 	       << "  Manager config set root <path>   set the data root\n"
+	       << "  Manager config get roots         show the root plus per-org bindings\n"
+	       << "  Manager config bind <org> <dir>  store <org>'s projects under <dir>\n"
+	       << "  Manager config unbind <org>      drop an org binding (falls back to root)\n"
 	       << "  Default root: ~/Plans\n"
 	       << "  Configuration: ~/.config/manager/config.json\n"
 	       << "\n"
@@ -206,6 +209,7 @@ CONSOLE_APP_MAIN {
 	String root;
 	if(!ManagerLoadRoot(root)) { SetExitCode(1); return; }
 	store.SetRootDir(root);
+	store.ApplyConfigBindings();
 	if(!store.LoadAll()) {
 		Cerr() << "Manager: failed to load store from " << store.RootDir() << "\n";
 		SetExitCode(1);
