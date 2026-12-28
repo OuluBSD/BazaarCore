@@ -939,7 +939,13 @@ public:
 			return true;
 		}
 		if(key == K_ESCAPE) {
-			Break();
+			// G3 F9: Esc used to Break() the whole app from ANY depth -- one stray
+			// press killed navigation. Esc now climbs one level like users expect;
+			// quitting stays an explicit act (window close / menu).
+			if(!nav.AtRoot()) {
+				nav.Up();
+				Refresh(0);
+			}
 			return true;
 		}
 		return TopWindow::Key(key, count);
