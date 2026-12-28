@@ -27,17 +27,34 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  	config.h,
 diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/config.h staged/uppsrc/Core/config.h
 --- a/config.h	2026-10-31 17:16:38.859507700 +0200
-+++ b/config.h	2026-10-31 14:23:25.720223700 +0200
-@@ -214,4 +214,8 @@
++++ b/config.h	2026-12-29 01:05:00.000000000 +0200
+@@ -169,12 +169,15 @@
+ 	#endif
+ #endif
+ 
+-#ifdef CPU_BIG_ENDIAN
+-#error "Big endian CPUs are not supported anymore"
++#if !defined(CPU_BE) && defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
++#define CPU_BE 1
++#define CPU_BIG_ENDIAN 1
+ #endif
+ 
++#ifndef CPU_BE
+ #define CPU_LITTLE_ENDIAN 1
+ #define CPU_LE 1
++#endif
+ 
+ #ifndef CPU_32
+ #define CPU_64 1
+@@ -214,4 +217,8 @@
  
  #define WCHAR32 1 // this version of U++ has 32 bit wchar
  
--#endif
 +#if PLATFORM_POSIX && defined flagGUI
 +	#define PLATFORM_POSIX_DESKTOP 1
 +#endif
 +
-+#endif
+ #endif
 diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Heap.h staged/uppsrc/Core/Heap.h
 --- a/Heap.h	2026-03-18 23:06:21.331714900 +0200
 +++ b/Heap.h	2026-10-31 14:23:25.695223700 +0200
@@ -91,7 +108,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
 
 diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/String.h staged/uppsrc/Core/String.h
 --- a/String.h	2026-03-14 17:37:18.807909800 +0200
-+++ b/String.h	2026-10-31 14:23:25.712223600 +0200
++++ b/String.h	2026-12-29 01:05:00.000000000 +0200
 @@ -42,6 +42,7 @@
  	void Clear()                                              { B::Free(); B::Zero(); }
  	int  GetLength() const                                    { return B::GetCount(); }
@@ -100,7 +117,41 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  
  	const tchar *End() const                                  { return B::Begin() + GetLength(); }
  	const tchar *end() const                                  { return End(); }
-@@ -374,6 +375,7 @@
+@@ -239,7 +240,15 @@
+ 	void Swap(String0& b);
+ 	
+ 	// interface for Value
+-	static dword StW(byte st)     { return MAKE4B(0, st, 0, 0); }
++	// The tag must land in chr[SPECIAL] (byte 13) after the native-order store into w[3];
++	// the LE shift (st << 8) puts it at byte 13, big-endian needs st << 16 instead.
++	static dword StW(byte st)     {
++#ifdef CPU_BIG_ENDIAN
++		return (dword(st) << 16);
++#else
++		return MAKE4B(0, st, 0, 0);
++#endif
++	}
+ 	void SetSpecial0(byte st)     { w[3] = StW(st); }
+ 	void SetSpecial(byte st)      { ASSERT(IsSmall() && GetCount() == 0); SetSpecial0(st); }
+ 	byte GetSpecial() const       { return (chr[SLEN] | chr[KIND]) == 0 ? chr[SPECIAL] : 0; }
+@@ -293,7 +302,15 @@
+ 	bool IsEqual(const String0& s) const {
+ 		uint64 q1 = q[1];
+ 		uint64 sq1 = s.q[1];
+-		return q1 == sq1 && q[0] == s.q[0] || ((q1 | sq1) & MAKE8B(0,0,0,0,0,0,255,0)) && LEq(s);
++		#ifdef CPU_BIG_ENDIAN
++		// The tier byte chr[KIND] lands in bit lane 8..15 of the loaded qword on BE,
++		// not 48..55 as on LE; keep the escape-hatch test on the same logical byte,
++		// otherwise heap-tier strings never reach LEq and every lookup misses.
++		const uint64 tier_mask = (uint64)255 << 8;
++#else
++		const uint64 tier_mask = MAKE8B(0, 0, 0, 0, 0, 0, 255, 0);
++#endif
++		return q1 == sq1 && q[0] == s.q[0] || ((q1 | sq1) & tier_mask) && LEq(s);
+ 	}
+ 	bool IsEqual(const char *s) const;
+ 
+@@ -374,6 +391,7 @@
  	const String& operator+=(const String& s)              { Cat(s); return *this; }
  
  	String& operator=(const char *s);
@@ -108,7 +159,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  	String& operator=(const String& s)                     { String0::Assign(s); return *this; }
  	String& operator=(String&& s)                          { if(this != &s) { Free(); Pick0(pick(s)); } return *this; }
  	String& operator=(StringBuffer& b)                     { *this = String(b); return *this; }
-@@ -823,6 +825,7 @@
+@@ -823,6 +841,7 @@
  
  	WString& operator=(const wchar *s);
  	WString& operator=(const WString& s)                    { if(this != &s) { WString0::FFree(); WString0::Set0(s); } return *this; }
@@ -330,3 +381,13 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  		(*sPanicMessageBox)(title, text);
  	else {
  		IGNORE_RESULT(
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Ops.h staged/uppsrc/Core/Ops.h
+--- a/Ops.h	2026-10-31 17:16:38.855507600 +0200
++++ b/Ops.h	2026-12-29 01:05:00.000000000 +0200
+@@ -1,6 +1,3 @@
+-#ifndef CPU_LE
+-#error Only little endian CPUs supported
+-#endif
+ 
+ #if defined(CPU_X86) && defined(COMPILER_MSC)
+ 

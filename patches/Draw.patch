@@ -2195,3 +2195,20 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' Draw_a/SColors.cpp Draw_b/SColors.cpp
 +CH_INT(ChBorderPolicyValue, CHBORDER_GRAPHIC);
 +
  }
+diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' Draw_a/Drawing.cpp Draw_b/Drawing.cpp
+--- a/Drawing.cpp	2024-05-09 10:31:07.932661700 +0300
++++ b/Drawing.cpp	2026-12-29 01:05:00.000000000 +0200
+@@ -265,7 +265,12 @@
+ #ifdef CPU_LE
+ 	s.Put(text, n * sizeof(wchar));
+ #else
+-	#error big endiand not supported
++	for(int i = 0; i < n; i++) {
++		if(sizeof(wchar) == 4)
++			s.Put32le((dword)text[i]);
++		else
++			s.Put16le((word)text[i]);
++	}
+ #endif
+ 	bool dxb = dx;
+ 	s % dxb;
