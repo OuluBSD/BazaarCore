@@ -71,6 +71,16 @@ Vector<NavNode> ManagerNav::Children() const
 				orgs.Add(o);
 		}
 		Sort(orgs);
+		// Bound orgs with zero projects were invisible before (orgs derived purely from
+		// projects) -- surface them too so a fresh binding is navigable at once.
+		for(const ManagerOrgRoot& b : store.OrgRootBindings()) {
+			bool seen = false;
+			for(const String& x : orgs)
+				if(x == b.org) seen = true;
+			if(!seen && !b.org.IsEmpty() && !b.dir.IsEmpty())
+				orgs.Add(b.org);
+		}
+		Sort(orgs);
 		for(const String& o : orgs) {
 			NavNode n;
 			n.kind = NavNode::ORG;
@@ -102,6 +112,16 @@ Vector<NavNode> ManagerNav::Children() const
 			n.label = RepoOf(p.slug);
 			n.info = p.status;
 			r.Add(pick(n));
+		}
+		// Team memory of the org's bound root (F8): same "Memory" section shape the
+		// repo level uses, slug carries the org so every memory path resolves it.
+		if(!OrgMemoryDirFor(top.label).IsEmpty()) {
+			NavNode mem;
+			mem.kind = NavNode::SECTION;
+			mem.slug = OrgMemoryPrefix() + top.label;
+			mem.label = "Memory";
+			mem.info = AsString(MemoryListScope(OrgMemoryDirFor(top.label)).GetCount()) + " records";
+			r.Add(pick(mem));
 		}
 		break;
 	case NavNode::REPO: {
@@ -277,8 +297,11 @@ String ManagerNav::Detail(const NavNode& n) const
 				policy_line << ", penalized until " << EpochText(rec.policy.penalty_until);
 		}
 		String topics = rec.topics.IsEmpty() ? String("(none)") : Join(rec.topics, ", ");
+		String scope_label = n.slug == PersonalScopeSlug() ? String("personal")
+                           : IsOrgMemorySlug(n.slug) ? String("team memory of ") + n.slug.Mid(OrgMemoryPrefix().GetLength())
+                           : n.slug;
 		return Format("%s   [%s]\nAuthor: %s\nCreated: %s\nModified: %s\nTopics: %s\nPolicy: %s\n\n%s",
-		              rec.name, n.slug == PersonalScopeSlug() ? "personal" : n.slug,
+		              rec.name, scope_label,
 		              rec.author.IsEmpty() ? "(unknown)" : rec.author,
 		              EpochText(rec.created), EpochText(rec.modified), topics, policy_line, rec.text);
 	}
@@ -287,10 +310,20 @@ String ManagerNav::Detail(const NavNode& n) const
 	}
 }
 
+String ManagerNav::OrgMemoryDirFor(const String& org) const
+{
+	for(const ManagerOrgRoot& b : store.OrgRootBindings())
+		if(b.org == org && !b.dir.IsEmpty())
+			return AppendFileName(b.dir, "user-memory");
+	return String();
+}
+
 String ManagerNav::MemoryDirForSlug(const String& slug) const
 {
 	if(slug == PersonalScopeSlug())
 		return AppendFileName(store.RootDir(), "user-memory");
+	if(IsOrgMemorySlug(slug))
+		return OrgMemoryDirFor(slug.Mid(OrgMemoryPrefix().GetLength()));
 	return MemoryScopeDir(store, slug);
 }
 

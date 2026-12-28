@@ -52,6 +52,10 @@ public:
 	// Memory scopes and operations (Seppo, 2026-12-25: the human antidote tool
 	// side of the guarded store; every write goes through the library guards).
 	static String PersonalScopeSlug() { return "#personal"; }
+	// Per-org team memory: <bound-root>/user-memory of each org binding, listed as
+	// a "Memory" section under its org (G3 F8 fix -- agent claims were unreachable here).
+	static String OrgMemoryPrefix() { return "#orgmem:"; }
+	static bool IsOrgMemorySlug(const String& slug) { return slug.Find(OrgMemoryPrefix()) == 0; }
 	String MemoryDirForSlug(const String& slug) const;   // "" when unknown
 	String CurrentMemoryDir() const;                     // scope of the current location
 	String CurrentMemorySlug() const;                    // scope owner slug ("#personal" included)
@@ -74,6 +78,7 @@ public:
 	static String RepoOf(const String& slug);
 
 private:
+	String OrgMemoryDirFor(const String& org) const;   // <bound root>/user-memory or ""
 	ManagerStore&        store;
 	Vector<NavNode>      stack;
 };

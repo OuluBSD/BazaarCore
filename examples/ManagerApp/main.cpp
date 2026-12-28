@@ -992,6 +992,26 @@ static int RunMemoryChecks()
 	nav.Up();
 	check(nav.CurrentMemoryDir().IsEmpty(), "CurrentMemoryDir empty outside memory scopes");
 
+	// Org team-memory scope (G3 F8): a bound org lists a Memory section resolving to
+	// <bound root>/user-memory, even when the org has no projects of its own.
+	String team_root = AppendFileName(root, "teamroot");
+	store.SetOrgRoot("emptyorg", team_root);
+	NavNode org_empty;
+	bool found_org = false;
+	for(const NavNode& n : nav.Children())
+		if(n.kind == NavNode::ORG && n.label == "emptyorg") { org_empty = n; found_org = true; }
+	check(found_org, "project-less bound org listed");
+	nav.Enter(org_empty);
+	bool seen_team_mem = false;
+	for(const NavNode& n : nav.Children())
+		if(n.kind == NavNode::SECTION && n.label == "Memory" && ManagerNav::IsOrgMemorySlug(n.slug)) {
+			seen_team_mem = true;
+			check(nav.MemoryDirForSlug(n.slug) == AppendFileName(team_root, "user-memory"),
+			      "org memory slug resolves to bound user-memory dir");
+		}
+	check(seen_team_mem, "org lists a team-Memory section");
+	nav.Up();
+
 	// Personal scope: add, edit, guard, penalty, delete.
 	String error;
 	check(nav.AddMemoryRecord(personal_dir, "clause", "the poisoned clause text", Vector<String>(), error),
