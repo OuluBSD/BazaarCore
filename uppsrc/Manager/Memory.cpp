@@ -647,8 +647,21 @@ int CmdMemoryTopics(ManagerStore& store, const Vector<String>& args) {
 		Cerr() << "Manager: memory not found: " << name << "\n";
 		return 1;
 	}
+	// Without a topic list this is a pure listing -- reading must never touch
+	// the record (the old empty-list fallthrough cleared stored topics via
+	// MemorySet's replace semantics) and must not demand questionnaire stdin.
+	if(args.GetCount() <= 3) {
+		if(rec.topics.GetCount() == 0) {
+			Cout() << Format("'%s' has no topics\n", name);
+			return 0;
+		}
+		Cout() << Format("'%s' topics:\n", name);
+		for(const String& t : rec.topics)
+			Cout() << "  " << t << "\n";
+		return 0;
+	}
 	Vector<String> topics;
-	if(args.GetCount() > 3) {
+	{
 		int start = 0;
 		for(int i = 0; i <= args[3].GetCount(); i++) {
 			if(i < args[3].GetCount() && args[3][i] != ',')
@@ -669,7 +682,7 @@ int CmdMemoryTopics(ManagerStore& store, const Vector<String>& args) {
 		Cerr() << "Manager: " << r.error << "\n";
 		return 1;
 	}
-	Cout() << Format("%d topic(s) set on '%s'\n", topics.GetCount(), name);
+	Cout() << Format("Topics set on '%s': %s\n", name, topics.GetCount() ? Join(topics, ", ") : String("(none)"));
 	return 0;
 }
 
