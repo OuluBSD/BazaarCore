@@ -383,7 +383,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  		IGNORE_RESULT(
 diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/sblo/Dev/ultimatepp/uppsrc/Core/Ops.h staged/uppsrc/Core/Ops.h
 --- a/Ops.h	2026-10-31 17:16:38.855507600 +0200
-+++ b/Ops.h	2026-12-29 19:00:00.000000000 +0200
++++ b/Ops.h	2026-12-29 23:30:00.000000000 +0200
 @@ -1,6 +1,3 @@
 -#ifndef CPU_LE
 -#error Only little endian CPUs supported
@@ -391,10 +391,10 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
  
  #if defined(CPU_X86) && defined(COMPILER_MSC)
  
-@@ -100,6 +97,14 @@
- void EndianSwap(int *v, size_t count);
+@@ -101,6 +98,15 @@
  void EndianSwap(int64 *v, size_t count);
  void EndianSwap(uint64 *v, size_t count);
+ 
 +// BE support: generic SwapEndian overloads (plugin/bmp, plugin/pcx reference
 +// UPP::SwapEndian but upstream never defines it -- dead code on LE builds).
 +inline word   SwapEndian(word v)     { return SwapEndian16(v); }
@@ -403,6 +403,44 @@ diff -uNr -x '*.o' -x '*.a' -x '*.so' -x '*.obj' -x '*.d' -x '*.upp.bak' /home/s
 +inline int    SwapEndian(int v)      { return SwapEndian32(v); }
 +inline int64  SwapEndian(int64 v)    { return SwapEndian64(v); }
 +inline uint64 SwapEndian(uint64 v)   { return SwapEndian64(v); }
- 
++
  // unligned access - memcpy converts to simple load/store with normal compilers
  
+ inline int    Peek16(const void *ptr)        { word x; memcpy(&x, ptr, 2); return x; }
+@@ -111,6 +117,28 @@
+ inline void   Poke32(void *ptr, dword val)   { memcpy(ptr, &val, 4); }
+ inline void   Poke64(void *ptr, int64 val)   { memcpy(ptr, &val, 8); }
+ 
++// BE support: the le/be suffixes must pin the DATA byte order regardless of
++// host; upstream implementations assume the host is little-endian.
++#ifdef CPU_BIG_ENDIAN
++
++inline int    Peek16le(const void *ptr)      { return SwapEndian16(Peek16(ptr)); }
++inline int    Peek32le(const void *ptr)      { return SwapEndian32(Peek32(ptr)); }
++inline int64  Peek64le(const void *ptr)      { return SwapEndian64(Peek64(ptr)); }
++
++inline void   Poke16le(void *ptr, word val)    { Poke16(ptr, SwapEndian16(val)); }
++inline void   Poke32le(void *ptr, dword val)   { Poke32(ptr, SwapEndian32(val)); }
++inline void   Poke64le(void *ptr, int64 val)   { Poke64(ptr, SwapEndian64(val)); }
++
++inline int    Peek16be(const void *ptr)      { return Peek16(ptr); }
++inline int    Peek32be(const void *ptr)      { return Peek32(ptr); }
++inline int64  Peek64be(const void *ptr)      { return Peek64(ptr); }
++
++inline void   Poke16be(void *ptr, word val)  { Poke16(ptr, val); }
++inline void   Poke32be(void *ptr, dword val) { Poke32(ptr, val); }
++inline void   Poke64be(void *ptr, int64 val) { Poke64(ptr, val); }
++
++#else
++
+ inline int    Peek16le(const void *ptr)      { return Peek16(ptr); }
+ inline int    Peek32le(const void *ptr)      { return Peek32(ptr); }
+ inline int64  Peek64le(const void *ptr)      { return Peek64(ptr); }
+@@ -126,6 +154,7 @@
+ inline void   Poke16be(void *ptr, word val)  { Poke16(ptr, SwapEndian16(val)); }
+ inline void   Poke32be(void *ptr, dword val) { Poke32(ptr, SwapEndian32(val)); }
+ inline void   Poke64be(void *ptr, int64 val) { Poke64(ptr, SwapEndian64(val)); }
++#endif
+ 
+ #define MAKE2B(b0, b1)                            MAKEWORD(b0, b1)
+ #define MAKE4B(b0, b1, b2, b3)                    MAKELONG(MAKEWORD(b0, b1), MAKEWORD(b2, b3))
