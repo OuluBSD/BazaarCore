@@ -105,6 +105,10 @@ bool ManagerLoadRootBindings(Vector<ManagerRootBinding>& out) {
     ManagerConfig cfg;
     if(!ReadConfig(cfg)) return false;
     for(ManagerRootBinding& b : cfg.roots) {
+        // Old builds wrote 'roots' as an object ({private,public}); the tolerant
+        // parse yields blank entries -- drop those instead of showing dead lines.
+        if(TrimBoth(b.org).IsEmpty() || TrimBoth(ExpandRoot(b.dir)).IsEmpty())
+            continue;
         ManagerRootBinding e;
         e.org = b.org;
         e.dir = ExpandRoot(b.dir);
