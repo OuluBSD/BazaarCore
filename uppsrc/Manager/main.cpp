@@ -52,6 +52,9 @@ void ShowHelp() {
 	       << "  Manager config get roots         show the root plus per-org bindings\n"
 	       << "  Manager config bind <org> <dir>  store <org>'s projects under <dir>\n"
 	       << "  Manager config unbind <org>      drop an org binding (falls back to root)\n"
+	       << "  Manager config get remote        show the remote-manager host marker\n"
+	       << "  Manager config set remote <h|->  mark data as served by host <h> ('-' clears);\n"
+	       << "                 every invocation then prints '[remote manager @ <h>]' on stderr\n"
 	       << "  Default root: ~/Plans\n"
 	       << "  Configuration: ~/.config/manager/config.json\n"
 	       << "\n"
@@ -193,6 +196,12 @@ CONSOLE_APP_MAIN {
 		ShowHelp();
 		return;
 	}
+
+	// Remote-data marker goes to stderr so machine-readable stdout (--raw, AI_AGENT
+	// JSON) stays parseable while humans still see the warning on their terminal.
+	String remote_host = ManagerRemoteHost();
+	if(!remote_host.IsEmpty())
+		Cerr() << "[remote manager @" << remote_host << "] data roots are served remotely\n";
 
 	String verb = argv[0];
 	argv.Remove(0);

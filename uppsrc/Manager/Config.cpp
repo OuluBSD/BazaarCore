@@ -6,7 +6,8 @@ struct ManagerConfig {
     String root;
     Vector<ManagerScanRoot> scan_roots;
     Vector<ManagerRootBinding> roots;   // per-org Plans roots; absent in old files => empty
-    void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots)("roots", roots); }
+    String remote;                      // e.g. "sblo@192.168.1.57"; empty = local manager
+    void Jsonize(JsonIO& json) { json("root", root)("scan_roots", scan_roots)("roots", roots)("remote", remote); }
 };
 
 static String ExpandRoot(String path) {
@@ -182,6 +183,12 @@ bool ManagerUnbindOrgRoot(const String& org, String& error) {
     return true;
 }
 
+String ManagerRemoteHost() {
+    ManagerConfig cfg;
+    if(!ReadConfig(cfg)) return String();
+    return TrimBoth(cfg.remote);
+}
+
 String ManagerRootForOrg(const String& org) {
     String o = TrimBoth(org);
     if(!o.IsEmpty()) {
@@ -221,6 +228,26 @@ int CmdConfig(const Vector<String>& args) {
         if(!ManagerLoadRootBindings(roots)) return 1;
         for(const ManagerRootBinding& b : roots)
             Cout() << b.org << " -> " << b.dir << "\n";
+        String remote = ManagerRemoteHost();
+        if(!remote.IsEmpty())
+            Cout() << "remote = " << remote << " (data served remotely)\n";
+        return 0;
+    }
+    if(args.GetCount() == 3 && args[0] == "set" && args[1] == "remote") {
+        ManagerConfig cfg;
+        if(!ReadConfig(cfg)) return 1;
+        String host = TrimBoth(args[2]);
+        if(host == "-" || host == "off")
+            host = String();
+        cfg.remote = host;
+        if(!WriteConfig(cfg)) return 1;
+        Cout() << (host.IsEmpty() ? String("remote cleared (local manager)\n")
+                                  : Format("remote = %s\n", host));
+        return 0;
+    }
+    if(args.GetCount() == 2 && args[0] == "get" && args[1] == "remote") {
+        String remote = ManagerRemoteHost();
+        Cout() << (remote.IsEmpty() ? String("(none; local manager)\n") : Format("%s\n", remote));
         return 0;
     }
     if(args.GetCount() == 3 && args[0] == "bind" && !args[1].IsEmpty() && !args[2].IsEmpty()) {
@@ -280,6 +307,7 @@ int CmdConfig(const Vector<String>& args) {
     }
     Cerr() << "usage: Manager config get root | config set root <path>\n"
            << "       Manager config get roots\n"
+           << "       Manager config get remote | config set remote <host|->\n"
            << "       Manager config bind <org> <dir> | config unbind <org>\n"
            << "       Manager config scan list | scan add <dir> <org> | scan remove <dir>\n";
     return 1;

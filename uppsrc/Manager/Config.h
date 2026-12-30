@@ -27,6 +27,9 @@ bool ManagerLoadRootBindings(Vector<ManagerRootBinding>& out);   // dirs are exp
 bool ManagerBindOrgRoot(const String& org, const String& dir, String& error);
 bool ManagerUnbindOrgRoot(const String& org, String& error);
 String ManagerRootForOrg(const String& org);   // binding's dir, else the default root
+// Set via `Manager config set remote <host>`; empty = local manager. When non-empty
+// every CLI invocation marks itself as running against remotely-served data roots.
+String ManagerRemoteHost();
 int CmdConfig(const Vector<String>& args);
 
 #endif
