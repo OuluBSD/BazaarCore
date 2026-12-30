@@ -940,3 +940,25 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/ArrayCtrl.cpp CtrlLib_b/ArrayCt
  	cursor = -1;
  	Reset();
 
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlLib_a/Splitter.cpp CtrlLib_b/Splitter.cpp
+--- a/Splitter.cpp	2026-10-31 17:16:38.873507800 +0200
++++ b/Splitter.cpp	2026-12-30 02:43:08.910449295 +0200
+@@ -13,7 +13,17 @@
+ 
+ int Splitter::ClientToPos(Point p) const
+ {
+-	return minmax(vert ? 10000 * p.y / GetSize().cy : 10000 * p.x / GetSize().cx, 0, 9999);
++	int sa = vert ? GetSize().cy : GetSize().cx;
++	// BazaarCore hook (Overlook task 16/45, 2026-12-30): the GTK port runs
++	// dock/layout math before the WM allocates window geometry (DockInit fires
++	// synchronously from Ctrl::OPEN inside GtkCreate); a zero axis would then
++	// divide by zero (integer SIGFPE -> U++ fpe handler -> null-PC SEGV).
++	// Win32 hands HWNDs a real default size at creation, so upstream never
++	// reaches this state. Neutral midpoint keeps space shares even until real
++	// geometry arrives and the next Layout() pass corrects the rects.
++	if(sa <= 0)
++		return 5000;
++	return minmax(vert ? 10000 * p.y / sa : 10000 * p.x / sa, 0, 9999);
+ }
+ 
+ int Splitter::PosToClient(int pos) const
