@@ -8577,3 +8577,140 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/Ctrl.cpp CtrlCore_b/Ctrl.cpp
  
  void Ctrl::Activate()                               {}
 
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlCore.h CtrlCore_b/CtrlCore.h
+--- a/CtrlCore.h	2026-12-30 10:00:00.000000000 +0200
++++ b/CtrlCore.h	2026-12-30 10:00:00.000000000 +0200
+@@ -179,6 +179,10 @@
+ void  KillTimeCallback(void *id);
+ bool  ExistsTimeCallback(void *id);
+ dword GetTimeClick();
++// Milliseconds until the nearest pending TimeEvent deadline (0 if something is due now,
++// INT_MAX-scale sentinel when the queue is empty). Used by the TUI event loop to sleep
++// exactly as long as it can instead of polling on a flat floor -- idle-CPU pacing.
++int   TimeEventsNextDeltaMs();
+ 
+ inline
+ void  PostCallback(Function<void ()> cb, void *id = NULL)  { SetTimeCallback(1, cb, id); }
+@@ -699,6 +703,10 @@
+ 	static void      AnimateCaret();
+ 	static void      SyncCaret();
+ 	static void      RefreshCaret();
++	// Milliseconds until the caret-blink parity next flips (AnimateCaret's schedule). The TUI
++	// event loop folds this into its adaptive nap so an idle caret still blinks on time while
++	// the loop otherwise sleeps long. Returns the blink period when no caret phase is known.
++	static int       CaretToggleDeltaMs();
+ 
+ 	static Ptr<Ctrl> dndctrl;
+ 	static Point     dndpos;
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlKbd.cpp CtrlCore_b/CtrlKbd.cpp
+--- a/CtrlKbd.cpp	2026-12-30 10:00:00.000000000 +0200
++++ b/CtrlKbd.cpp	2026-12-30 10:00:00.000000000 +0200
+@@ -355,6 +355,20 @@
+ 	}
+ }
+ 
++// Scheduling hint for the TUI event loop's adaptive nap: how long until AnimateCaret's parity
++// flips next, i.e. the exact moment a caret-blink repaint becomes due. Wrap-safe modulo, and
++// no lock -- this only ever feeds a sleep bound, where a one-cycle miss is harmless.
++int     Ctrl::CaretToggleDeltaMs()
++{
++	int period = GetCaretBlinkTime();
++	if(period <= 0)
++		period = 500;
++	int elapsed = msecs() - WndCaretTime;
++	int phase = ((elapsed % period) + period) % period;
++	int rem = period - phase;
++	return rem > 0 ? rem : period;
++}
++
+ void Ctrl::PaintCaret(SystemDraw& w)
+ {
+ 	GuiLock __;
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/CtrlTimer.cpp CtrlCore_b/CtrlTimer.cpp
+--- a/CtrlTimer.cpp	2026-12-30 10:00:00.000000000 +0200
++++ b/CtrlTimer.cpp	2026-12-30 10:00:00.000000000 +0200
+@@ -202,4 +202,21 @@
+ 	return sTClick;
+ }
+ 
++int TimeEventsNextDeltaMs()
++{
++	Mutex::Lock __(sTimerLock);
++	Link<> *list = tevents();
++	int now = msecs();
++	int best = 0x7fffffff;
++	for(Link<> *le = list->GetNext(); le != list; le = le->GetNext()) {
++		TimeEvent *e = (TimeEvent *)le;
++		int d = int(e->time - now);
++		if(d < 0)
++			d = 0; // due or overdue: wake immediately, TimerProc sorts out the rest
++		if(d < best)
++			best = d;
++	}
++	return best;
++}
++
+ }
+\ Ei rivinvaihtoa tiedoston lopussa
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiCtrl.cpp CtrlCore_b/TuiCtrl.cpp
+--- a/TuiCtrl.cpp	2026-12-30 10:00:00.000000000 +0200
++++ b/TuiCtrl.cpp	2026-12-30 10:00:00.000000000 +0200
+@@ -292,7 +292,11 @@
+ 
+ static int    sTuiDumpInterval = -1;
+ static String sTuiDumpDir;
+-static bool   sTuiDumpEnabled = true;
++// Opt-in by default (idle-CPU + disk-fill measurement, 2026-12-30): a periodic full-screen
++// snapshot costs real CPU on slow terminals/hosts and quietly grows ~/.local/state/u++/tuidump
++// for the whole life of an instance. Debug sessions ask for it explicitly: --tui-dump /
++// --tui-dump-interval on the command line, or UPP_TUI_DUMP=1 in the environment.
++static bool   sTuiDumpEnabled = false;
+ 
+ Vector<WString>& coreCmdLine__();
+ 
+@@ -307,8 +311,11 @@
+ 	if(!env_int.IsEmpty())
+ 		sTuiDumpInterval = max(50, Atoi(env_int));
+ 	sTuiDumpDir = GetEnv("UPP_TUI_DUMP_DIR");
+-	if(GetEnv("UPP_TUI_DUMP") == "0" || GetEnv("UPP_TUI_DUMP") == "false")
++	String env_dump = GetEnv("UPP_TUI_DUMP");
++	if(env_dump == "0" || env_dump == "false")
+ 		sTuiDumpEnabled = false;
++	else if(!env_dump.IsEmpty())
++		sTuiDumpEnabled = true; // opt-in half of the default-off policy
+ 
+ 	Vector<WString>& cmd = coreCmdLine__();
+ 	static WString s_dump_int = "--tui-dump-interval";
+
+diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiWnd.cpp CtrlCore_b/TuiWnd.cpp
+--- a/TuiWnd.cpp	2026-12-30 10:00:00.000000000 +0200
++++ b/TuiWnd.cpp	2026-12-30 10:00:00.000000000 +0200
+@@ -157,7 +157,23 @@
+ 
+ 	SyncCaret();
+ 	AnimateCaret();
+-	GuiSleep(20);
++	// Adaptive nap instead of a flat 20 ms poll floor (idle-CPU work, measured 2026-12-30):
++	// sleep exactly as long as the nearest thing that needs attention -- the pending timer
++	// queue's next deadline or the caret-blink flip -- capped so an app with no timers at all
++	// still re-checks a few times a second. Terminal input and WakeUpGuiThread() (PostCallback's
++	// self-pipe) interrupt the sleep immediately, so responsiveness to keys and posted events
++	// is unchanged; only genuinely idle time gets longer.
++	int nap = Ctrl::CaretToggleDeltaMs();
++	int td = TimeEventsNextDeltaMs();
++	if(td < nap)
++		nap = td;
++	static const int kNapFloor = 1;
++	static const int kNapCeil  = 250;
++	if(nap < kNapFloor)
++		nap = kNapFloor;
++	if(nap > kNapCeil)
++		nap = kNapCeil;
++	GuiSleep(nap);
+ 	ProcessEvents(&ctx.quit);
+ 
+ 	static int64 sLastDumpTime = 0;
+
