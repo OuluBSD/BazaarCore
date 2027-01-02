@@ -4991,7 +4991,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiRaster.h CtrlCore_b/TuiRast
 diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiScreen.cpp CtrlCore_b/TuiScreen.cpp
 --- a/TuiScreen.cpp	1970-01-01 02:00:00.000000000 +0200
 +++ b/TuiScreen.cpp	2026-09-15 13:12:23.523213600 +0300
-@@ -0,0 +1,510 @@
+@@ -0,0 +1,586 @@
 +#include <CtrlCore/CtrlCore.h>
 +
 +#ifdef PLATFORM_TUI
@@ -5348,6 +5348,7 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiScreen.cpp CtrlCore_b/TuiSc
 +	}
 +
 +	Vector<Rect> dirty;
++	int classic_cells = 0; // what the naive per-row dumps would transmit
 +	for(int y = 0; y < size.cy; y++) {
 +		int first = -1, last = -1;
 +		for(int x = 0; x < size.cx; x++) {
@@ -5356,8 +5357,10 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiScreen.cpp CtrlCore_b/TuiSc
 +				last = x;
 +			}
 +		}
-+		if(first >= 0)
++		if(first >= 0) {
 +			dirty.Add(Rect(first, y, last + 1, y + 1));
++			classic_cells += last - first + 1;
++		}
 +	}
 +
 +	// Phase 11 seam extension: direct cell writing (e.g. Windows Console API).
@@ -5373,21 +5376,94 @@ diff -uNr -x '*.o' -x '*.a' -x '*.obj' CtrlCore_a/TuiScreen.cpp CtrlCore_b/TuiSc
 +	int colors = t.GetCapabilities().colors;
 +	bool sync = t.GetCapabilities().sync_output;
 +
++	// Scroll absorption (2027-01-02, Seppo's mobile session): when the whole grid has
++	// shifted vertically by a few rows -- exactly what a streaming transcript does each
++	// time a line scrolls off -- the plain cell diff counts EVERY shifted row as
++	// changed and re-sends most of the screen on every frame. A SU/SD scroll performs
++	// the same move terminal-side for a handful of bytes; only rows that genuinely
++	// differ from their post-shift reference (plus the edge band the emulator just
++	// cleared) get rewritten. The margins are assumed full-screen: nothing in this
++	// stack ever touches DECSTBM, and absolute CUPs are margin-independent anyway.
++	static const bool sScrollAbsorb = GetEnv("UPP_TUI_SCROLL") != "0";
++	int shift = 0;
++	if(sScrollAbsorb && !full_repaint && size.cy > 8) {
++		int budget = max(6, size.cy / 5); // rows allowed to differ before the candidate dies
++		int best_cells = classic_cells;   // must strictly beat the naive path
++		// Small magnitudes first so ties prefer clearing fewer edge rows.
++		const int order[] = { 1, -1, 2, -2, 3, -3 };
++		for(int k = 0; k < 6; k++) {
++			int n = order[k];
++			int cells = 0, bad_rows = 0;
++			bool viable = true;
++			for(int y = 0; y < size.cy && viable; y++) {
++				int sy = y + n;
++				if(sy < 0 || sy >= size.cy) {
++					cells += size.cx; // the band the emulator clears must be repainted
++					bad_rows++;
++					continue;
++				}
++				int rc = 0;
++				for(int x = 0; x < size.cx; x++) {
++					if(!CellEq(cur[Idx(x, y)], shown[Idx(x, sy)]))
++						rc++;
++				}
++				if(rc) {
++					cells += rc;
++					bad_rows++;
++				}
++				if(bad_rows > budget)
++					viable = false;
++			}
++			if(viable && cells < best_cells) {
++				best_cells = cells;
++				shift = n;
++			}
++		}
++	}
++
 +	String body;
 +	Pen active; // assumed terminal state: default, matches the reset this
 +	            // function issues at the end of every prior flush
 +	bool wrote_any = false;
 +
-+	for(const Rect& r : dirty) {
-+		int y = r.top;
-+		EmitCUP(body, y, r.left);
++	if(shift) {
++		// positive: content moves UP (newest enters at the bottom) -> SU; negative: SD
++		body << "\x1b[" << Abs(shift) << (shift > 0 ? 'S' : 'T');
 +		wrote_any = true;
-+		for(int x = r.left; x < r.right; x++) {
-+			const VTCell& want = cur[Idx(x, y)];
-+			if(want.chr == 1) // wide-char continuation: no glyph of its own
++		for(int y = 0; y < size.cy; y++) {
++			int sy = y + shift;
++			bool cleared_band = sy < 0 || sy >= size.cy;
++			int first = -1, last = -1;
++			for(int x = 0; x < size.cx; x++) {
++				if(cleared_band || !CellEq(cur[Idx(x, y)], shown[Idx(x, sy)])) {
++					if(first < 0) first = x;
++					last = x;
++				}
++			}
++			if(first < 0)
 +				continue;
-+			EmitPenDelta(body, active, want, colors, policy);
-+			EmitChar(body, want.chr);
++			EmitCUP(body, y, first);
++			for(int x = first; x <= last; x++) {
++				const VTCell& want = cur[Idx(x, y)];
++				if(want.chr == 1) // wide-char continuation: no glyph of its own
++					continue;
++				EmitPenDelta(body, active, want, colors, policy);
++				EmitChar(body, want.chr);
++			}
++		}
++	}
++	else {
++		for(const Rect& r : dirty) {
++			int y = r.top;
++			EmitCUP(body, y, r.left);
++			wrote_any = true;
++			for(int x = r.left; x < r.right; x++) {
++				const VTCell& want = cur[Idx(x, y)];
++				if(want.chr == 1) // wide-char continuation: no glyph of its own
++					continue;
++				EmitPenDelta(body, active, want, colors, policy);
++				EmitChar(body, want.chr);
++			}
 +		}
 +	}
 +

@@ -118,10 +118,47 @@ GUI_APP_MAIN
 	screen.Flush(term);
 	int64 first_bytes = term.put_bytes;
 	int   first_calls = term.put_calls;
+	String first_put = term.last_put; // shapes reported later; later flushs overwrite last_put
 
 	screen.Flush(term); // nothing changed
 	int64 second_bytes = term.put_bytes - first_bytes;
 	int   second_calls = term.put_calls - first_calls;
+
+	// Scroll absorption (2027-01-02): move every row up by one -- what a streaming
+	// transcript does each time a line scrolls off -- give the fresh bottom row real
+	// content, and require the flush to ride a single SU scroll plus a rewritten edge
+	// band instead of re-sending the whole grid.
+	int64 scroll_bytes = 0, after_bytes = 0;
+	bool  scroll_rides_su = false, scroll_small = false, settles_zero = false;
+	if(cells.cy > 8) {
+		Vector<VTCell> snapshot(cells.cx * cells.cy);
+		for(int y = 0; y < cells.cy; y++)
+			for(int x = 0; x < cells.cx; x++)
+				snapshot[y * cells.cx + x] = screen.At(x, y);
+		for(int y = 0; y + 1 < cells.cy; y++)
+			for(int x = 0; x < cells.cx; x++)
+				screen.At(x, y) = snapshot[(y + 1) * cells.cx + x];
+		VTCell fresh;
+		fresh.chr = ' ';
+		fresh.ink = Color(255, 0, 255);
+		fresh.paper = Color(0, 60, 0);
+		screen.PutText(Point(0, cells.cy - 1), WString("scroll probe"), fresh);
+
+		int64 pre = term.put_bytes;
+		int   calls_pre = term.put_calls;
+		screen.Flush(term);
+		scroll_bytes = term.put_bytes - pre;
+		scroll_rides_su = term.last_put.Find("\x1b[1S") >= 0;
+		scroll_small = scroll_bytes * 4 < first_bytes; // strictly less than a quarter of the full paint
+		Cout() << "  scroll flush: " << (int)scroll_bytes << " bytes vs " << (int)first_bytes
+		       << " full paint, SU code=" << (int)scroll_rides_su
+		       << ", Put() calls=" << (term.put_calls - calls_pre) << "\n";
+
+		int64 pre2 = term.put_bytes;
+		screen.Flush(term); // shown must have caught up -> idle again
+		after_bytes = term.put_bytes - pre2;
+		settles_zero = after_bytes == 0;
+	}
 
 	term.Stop();
 
@@ -133,9 +170,19 @@ GUI_APP_MAIN
 	       << (second_bytes == 0 ? " (zero bytes, no-op as required)\n"
 	          : second_calls <= 1 && second_bytes < 32 ? " (near-zero, sync wrapper only)\n"
 	          : " -- UNEXPECTED, gate_flush requires near-zero on an unchanged flush\n")
-	       << "  wire shapes in first flush -- 8;2;(24-bit): " << CountOccurrences(term.last_put, "8;2;")
-	       << "  8;5;(256-cube/ramp): " << CountOccurrences(term.last_put, "8;5;")
-	       << "  [40m: " << CountOccurrences(term.last_put, "[40m")
-	       << "  [47m: " << CountOccurrences(term.last_put, "[47m")
+	       << "  wire shapes in first flush -- 8;2;(24-bit): " << CountOccurrences(first_put, "8;2;")
+	       << "  8;5;(256-cube/ramp): " << CountOccurrences(first_put, "8;5;")
+	       << "  [40m: " << CountOccurrences(first_put, "[40m")
+	       << "  [47m: " << CountOccurrences(first_put, "[47m")
 	       << "\n";
+
+	if(cells.cy > 8) {
+		bool ok = scroll_rides_su && scroll_small && settles_zero;
+		Cout() << (ok ? "SCROLL ABSORPTION PASS" : "SCROLL ABSORPTION FAIL")
+		       << " (su=" << (int)scroll_rides_su << " small=" << (int)scroll_small
+		       << " settles_zero=" << (int)settles_zero
+		       << " after=" << (int)after_bytes << ")\n";
+		if(!ok)
+			SetExitCode(1);
+	}
 }
